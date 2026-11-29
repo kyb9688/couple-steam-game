@@ -1013,11 +1013,18 @@ namespace TrashCleaner3D
                 rmbDown = mouse.rightButton.wasPressedThisFrame;
                 rmbHeld = mouse.rightButton.isPressed;
             }
+            if (kb != null)
+            {
+                fDown = kb.fKey.wasPressedThisFrame;
+                rDown = kb.rKey.wasPressedThisFrame;
+            }
 #else
             lmbHeld = Input.GetMouseButton(0);
             lmbDown = Input.GetMouseButtonDown(0);
             rmbDown = Input.GetMouseButtonDown(1);
             rmbHeld = Input.GetMouseButton(1);
+            fDown = Input.GetKeyDown(KeyCode.F);
+            rDown = Input.GetKeyDown(KeyCode.R);
 #endif
 
             Ray aimRay = new Ray(cameraTransform.position, cameraTransform.forward);

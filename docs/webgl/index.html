@@ -28,6 +28,28 @@
       </div>
     </div>
     <script>
+      // TrashCleaner3D PointerLock Guard: suppress Chromium 1.3s re-lock SecurityError alert
+      (function () {
+        if (typeof Element !== 'undefined' && Element.prototype && Element.prototype.requestPointerLock) {
+          var orig = Element.prototype.requestPointerLock;
+          Element.prototype.requestPointerLock = function () {
+            try {
+              var res = orig.apply(this, arguments);
+              if (res && typeof res.catch === 'function') res.catch(function () {});
+              return res;
+            } catch (e) { return undefined; }
+          };
+        }
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev && ev.reason;
+          var msg = String(reason || '');
+          if (msg.indexOf('Pointer lock') !== -1 || msg.indexOf('pointer lock') !== -1 || (reason && reason.name === 'SecurityError')) {
+            ev.preventDefault();
+          }
+        });
+      })();
+    </script>
+    <script>
       let canvas = document.querySelector("#unity-canvas");
       let fullscreenContainer = document.querySelector("#unity-fullscreen-container");
 

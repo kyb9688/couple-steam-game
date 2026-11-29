@@ -111,12 +111,58 @@ namespace TrashCleaner3D.Editor
 
             if (summary.result == BuildResult.Succeeded)
             {
+                PatchWebGLIndexPointerLockGuard(outputDir);
                 Debug.Log($"[WebGLBuildTool] SUCCEEDED! Scenes: {validScenes.Count}, Size: {summary.totalSize / (1024f * 1024f):0.00} MB, Time: {summary.totalTime.TotalSeconds:0.0}s");
                 return true;
             }
 
             Debug.LogError($"[WebGLBuildTool] FAILED: {summary.result} (Errors: {summary.totalErrors})");
             return false;
+        }
+
+        /// <summary>
+        /// 크롬/엣지에서 ESC로 포인터 락 해제 직후 1.3초 내 재잠금 시 발생하는
+        /// SecurityError: Pointer lock cannot be acquired immediately... 팝업을 원천 차단한다.
+        /// </summary>
+        private static void PatchWebGLIndexPointerLockGuard(string outputDir)
+        {
+            string indexPath = Path.Combine(outputDir, "index.html");
+            if (!File.Exists(indexPath)) return;
+
+            string html = File.ReadAllText(indexPath);
+            if (html.Contains("TrashCleaner3D PointerLock Guard")) return;
+
+            const string guardScript = @"<script>
+      // TrashCleaner3D PointerLock Guard: suppress Chromium 1.3s re-lock SecurityError alert
+      (function () {
+        if (typeof Element !== 'undefined' && Element.prototype && Element.prototype.requestPointerLock) {
+          var orig = Element.prototype.requestPointerLock;
+          Element.prototype.requestPointerLock = function () {
+            try {
+              var res = orig.apply(this, arguments);
+              if (res && typeof res.catch === 'function') res.catch(function () {});
+              return res;
+            } catch (e) { return undefined; }
+          };
+        }
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev && ev.reason;
+          var msg = String(reason || '');
+          if (msg.indexOf('Pointer lock') !== -1 || msg.indexOf('pointer lock') !== -1 || (reason && reason.name === 'SecurityError')) {
+            ev.preventDefault();
+          }
+        });
+      })();
+    </script>
+    <script>";
+
+            int idx = html.IndexOf("<script>", StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                html = html.Substring(0, idx) + guardScript + html.Substring(idx + "<script>".Length);
+                File.WriteAllText(indexPath, html);
+                Debug.Log("[WebGLBuildTool] Patched index.html with PointerLock SecurityError guard.");
+            }
         }
 
         private static void OptimizeTexturesForWebGL()
