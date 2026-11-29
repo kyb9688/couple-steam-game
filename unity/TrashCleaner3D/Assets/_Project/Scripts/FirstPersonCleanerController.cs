@@ -1396,22 +1396,19 @@ namespace TrashCleaner3D
                         _grabFirstCycle = false;
                         _grabClock = 0f;
 
-                        // [v2.7] 맨손 줍기 전용 콤보 + 충격파/스파크 버스트 + 클램프 스냅 SFX + 런처 펌핑!
+                        // [v3.1] 양손 모드에서도 항상 오른손 ↔ 왼손 1:1 교차 발사! (동시 발사 제거)
                         _handGrabCombo = _handComboTimer > 0f ? (_handGrabCombo + 1) : 1;
                         _handComboTimer = 2.4f;
                         bool leftActive = _leftPivot != null && _fistLeftCopy != null && _fistLeftCopy.activeSelf;
-                        bool bothNow = leftActive && manager.AutoGrabPerTick >= 2;
                         bool usedRight = !leftActive || _activeHandRight;
 
                         if (_grabFx != null)
                         {
                             _grabFx.SpawnGrabBurst(fxPos, usedRight, _handGrabCombo, didCrit, didChain);
-                            if (bothNow) _grabFx.SpawnGrabBurst(fxPos + cameraTransform.right * -0.14f, false, _handGrabCombo, false, false);
                         }
                         if (manager.sfx != null) manager.sfx.PlayGrabSnap(_handGrabCombo);
 
-                        if (bothNow) { _rightLauncherKick = 0.60f; _leftLauncherKick = 0.60f; }
-                        else if (usedRight) _rightLauncherKick = 0.60f;
+                        if (usedRight) _rightLauncherKick = 0.60f;
                         else _leftLauncherKick = 0.60f;
 
                         if (_handGrabCombo >= 5 && _handGrabCombo % 5 == 0)
@@ -1420,7 +1417,7 @@ namespace TrashCleaner3D
                             manager.SpawnFloatingText(fxPos + Vector3.up * 0.34f, $"{_handGrabCombo} COMBO!", cCol, 0.85f);
                         }
 
-                        if (manager.HasTwoHand && manager.AutoGrabPerTick < 2)
+                        if (manager.HasTwoHand)
                             _activeHandRight = !_activeHandRight;
                         _pullBackTimer = 0f;
                         _grabSwingTimer = 0f;
@@ -1756,7 +1753,6 @@ namespace TrashCleaner3D
                 int bucket = phase < GrabPhasePullEnd ? 0
                     : phase < GrabPhaseLaunchEnd ? 1
                     : phase < GrabPhaseOpenEnd ? 2 : 3;
-                bool dualHands = leftShown && manager.AutoGrabPerTick >= 2;
                 bool activeRightNow = !leftShown || _activeHandRight;
                 if (bucket != _lastGrabPhaseBucket)
                 {
@@ -1765,22 +1761,21 @@ namespace TrashCleaner3D
                     {
                         // 발사(Launch): 노란 발사통 입구 압축공기 링 + 발사음 + 런처 반동!
                         if (manager.sfx != null) manager.sfx.PlayGrabLaunch();
-                        if (dualHands) { _rightLauncherKick = 1f; _leftLauncherKick = 1f; }
-                        else if (activeRightNow) _rightLauncherKick = 1f;
+                        if (activeRightNow) _rightLauncherKick = 1f;
                         else _leftLauncherKick = 1f;
 
                         if (_grabFx != null && cameraTransform != null)
                         {
-                            if ((dualHands || activeRightNow) && _rightLauncher != null)
+                            if (activeRightNow && _rightLauncher != null)
                                 _grabFx.SpawnMuzzleRing(_rightLauncher.TransformPoint(new Vector3(0f, 0f, 0.14f)), cameraTransform.forward, true, _handGrabCombo);
-                            if ((dualHands || !activeRightNow) && _leftLauncher != null)
+                            else if (!activeRightNow && _leftLauncher != null)
                                 _grabFx.SpawnMuzzleRing(_leftLauncher.TransformPoint(new Vector3(0f, 0f, 0.14f)), cameraTransform.forward, false, _handGrabCombo);
                         }
                     }
                     else if (bucket == 2 && _hasReachTarget && _grabFx != null)
                     {
                         // 도착 + 보자기 펼침(Open): 쓰레기 바닥 락온 파동 링!
-                        _grabFx.SpawnOpenPulse(_lastTargetWorldPos, dualHands || activeRightNow, _handGrabCombo);
+                        _grabFx.SpawnOpenPulse(_lastTargetWorldPos, activeRightNow, _handGrabCombo);
                     }
                 }
                 if (bucket == 0)
@@ -1808,20 +1803,7 @@ namespace TrashCleaner3D
                 float reach = rm.reach01;
                 float yaw = Mathf.Clamp(goal.x * 34f, -18f, 18f) * Mathf.Clamp01(reach);
 
-                if (leftShown && manager.AutoGrabPerTick >= 2)
-                {
-                    Vector3 rGoal = goal + new Vector3(0.075f, 0f, 0f);
-                    Vector3 lGoal = goal + new Vector3(-0.075f, 0f, 0f);
-                    targetPos = Vector3.LerpUnclamped(_rightBasePos, rGoal, reach) + press;
-                    leftPos = Vector3.LerpUnclamped(leftHome, lGoal, reach) + press;
-                    targetRot = Quaternion.Euler(rm.pitchDeg, yaw, rm.rollDeg);
-                    leftRot = Quaternion.Euler(rm.pitchDeg, -yaw, -rm.rollDeg);
-                    rightOpen01 = rm.open01;
-                    leftOpen01 = rm.open01;
-                    directRightGrab = true;
-                    directLeftGrab = true;
-                }
-                else
+                // [v3.1] 양손 모드에서도 항상 오른손 ↔ 왼손이 교차하며 발사 (한 손이 일할 때 다른 손은 발사통 앞 대기!)
                 {
                     bool useRight = !leftShown || _activeHandRight;
                     float side = useRight ? 1f : -1f;
@@ -1926,7 +1908,7 @@ namespace TrashCleaner3D
                 UpdateWireBetween(_rightWire, rMuzzle, rightToolPivot.localPosition, grabActive);
                 if (_grabFx != null)
                 {
-                    bool showRBead = grabActive && wireBeadPullActive && (!leftShown || _activeHandRight || manager.AutoGrabPerTick >= 2);
+                    bool showRBead = grabActive && wireBeadPullActive && (!leftShown || _activeHandRight);
                     Vector3 rMuzzleW = _rightLauncher.TransformPoint(new Vector3(0f, 0f, 0.12f));
                     _grabFx.UpdateWireBead(true, showRBead, rightToolPivot.position, rMuzzleW, wireBeadPull01, _handGrabCombo);
                 }
@@ -1940,7 +1922,7 @@ namespace TrashCleaner3D
                 UpdateWireBetween(_leftWire, lMuzzle, _leftPivot != null ? _leftPivot.localPosition : lMuzzle, grabActive && leftShown);
                 if (_grabFx != null)
                 {
-                    bool showLBead = grabActive && leftShown && wireBeadPullActive && (!_activeHandRight || manager.AutoGrabPerTick >= 2);
+                    bool showLBead = grabActive && leftShown && wireBeadPullActive && !_activeHandRight;
                     Vector3 lMuzzleW = _leftLauncher.TransformPoint(new Vector3(0f, 0f, 0.12f));
                     Vector3 lHandW = _leftPivot != null ? _leftPivot.position : lMuzzleW;
                     _grabFx.UpdateWireBead(false, showLBead, lHandW, lMuzzleW, wireBeadPull01, _handGrabCombo);

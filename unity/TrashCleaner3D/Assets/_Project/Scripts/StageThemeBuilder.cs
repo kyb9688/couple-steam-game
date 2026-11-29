@@ -105,10 +105,14 @@ namespace TrashCleaner3D
             MakeBox("ThemeCeiling", new Vector3(floorCenter.x, h + 0.2f, floorCenter.z), new Vector3(plan.Width + thick * 2f, 0.4f, plan.Depth + thick * 2f), Mat(plan.wallColor * 0.96f, 0.05f, 0f), false);
 
             // 3) 현관문 좌표 (문틈을 정확히 맞추기 위해 실제 문에서 읽는다)
+            // [v3.1] ST.2 아파트는 박스 끼임 방지를 위해 층고와 함께 현관문 높이도 1.5배 상승!
+            float doorScaleY = plan.stage == 2 ? 1.50f : 1.0f;
+            float doorTopY = 2.15f * doorScaleY;
             float doorX = 0f, doorZ = plan.maxZ;
             var door = Object.FindFirstObjectByType<InteractiveDoor>();
             if (door != null)
             {
+                door.transform.localScale = new Vector3(1f, doorScaleY, 1f);
                 Vector3 dc = door.doorCollider != null ? door.doorCollider.transform.position : door.transform.position;
                 doorX = dc.x;
                 doorZ = dc.z;
@@ -118,7 +122,8 @@ namespace TrashCleaner3D
             float doorHalf = 0.58f;
             BuildXWall("ThemeWall_North_L", plan.minX - thick, doorX - doorHalf, doorZ, 0f, h, wallMat);
             BuildXWall("ThemeWall_North_R", doorX + doorHalf, plan.maxX + thick, doorZ, 0f, h, wallMat);
-            BuildXWall("ThemeWall_North_Top", doorX - doorHalf, doorX + doorHalf, doorZ, 2.15f, h, wallMat);
+            if (h > doorTopY + 0.05f)
+                BuildXWall("ThemeWall_North_Top", doorX - doorHalf, doorX + doorHalf, doorZ, doorTopY, h, wallMat);
             // 남/동/서 벽
             BuildXWall("ThemeWall_South", plan.minX - thick, plan.maxX + thick, plan.minZ - thick * 0.5f, 0f, h, wallMat);
             BuildZWall("ThemeWall_West", plan.minX - thick * 0.5f, plan.minZ - thick, plan.maxZ + thick, 0f, h, wallMat);
@@ -188,11 +193,12 @@ namespace TrashCleaner3D
                     {
                         float gapL = Mathf.Clamp(centers[g] - widths[g] * 0.5f, lo, hi);
                         float gapR = Mathf.Clamp(centers[g] + widths[g] * 0.5f, lo, hi);
-                        if (w.height > 2.15f && gapR - gapL > 0.05f)
+                        float lintelBase = plan.stage == 2 ? 3.08f : 2.05f;
+                        if (w.height > lintelBase + 0.10f && gapR - gapL > 0.05f)
                         {
                             GameObject lintelGo = w.alongX
-                                ? BuildXWall($"Partition_{plan.stage}_{i}_L{g}", gapL, gapR, w.fixedCoord, w.baseY + 2.05f, w.baseY + w.height, mat)
-                                : BuildZWall($"Partition_{plan.stage}_{i}_L{g}", w.fixedCoord, gapL, gapR, w.baseY + 2.05f, w.baseY + w.height, mat);
+                                ? BuildXWall($"Partition_{plan.stage}_{i}_L{g}", gapL, gapR, w.fixedCoord, w.baseY + lintelBase, w.baseY + w.height, mat)
+                                : BuildZWall($"Partition_{plan.stage}_{i}_L{g}", w.fixedCoord, gapL, gapR, w.baseY + lintelBase, w.baseY + w.height, mat);
                             AttachFacilityWall(lintelGo, w.tag);
                         }
                         cursor = Mathf.Clamp(centers[g] + widths[g] * 0.5f, lo, hi);

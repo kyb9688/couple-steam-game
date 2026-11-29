@@ -719,14 +719,6 @@ namespace TrashCleaner3D
             {
                 prompt = "[LMB 클릭] 큰 봉투/박스 타격!";
             }
-            else if (manager.Phase == GamePhase.Phase1_TrashRemoval && manager.Mode == GearMode.Orb && !controller.OrbCharging)
-            {
-                prompt = "[LMB 꾹] 사이클론 흡입";
-            }
-            else if (manager.Phase == GamePhase.Phase1_TrashRemoval && manager.Mode == GearMode.BlackHole && !controller.BlackHoleDeployed)
-            {
-                prompt = "[LMB 꾹] 청소 드론 편대 전개";
-            }
             else if (manager.IsBinFull)
             {
                 prompt = manager.FillBinTag;
@@ -1325,16 +1317,16 @@ namespace TrashCleaner3D
                 });
             }
 
-            // ===== [v2.3] 코어 28노드 — 중앙 기준 4방향 특색별 완벽 그룹핑! =====
-            // 1) 왼쪽(-X): 청소기·흡입·피버
-            Core("hold1",  "흡입속도 I",  "흡입 속도 I",      "시작 노드", "", new Vector2(-76, 0), 3, false, cTool);
-            Core("rad1",   "흡입반경 I",  "흡입 반경 I",      "선행: 흡입속도 I", "hold1", new Vector2(-152, 0), 3, false, cTool);
-            Core("broom",  "빗자루",      "2티어: 빗자루",    "선행: 속도 I & 반경 I", "rad1", new Vector2(-228, 0), 1, true, cTool);
-            Core("hold2",  "흡입속도 II", "흡입 속도 II",     "선행: 빗자루", "broom", new Vector2(-304, 0), 4, false, cTool);
-            Core("rad2",   "흡입반경 II", "흡입 반경 II",     "선행: 빗자루", "broom", new Vector2(-228, -76), 4, false, cTool);
-            Core("fever",  "피버 엔진",   "피버 엔진",        "선행: 흡입속도 II", "hold2", new Vector2(-304, 76), 3, false, cTool);
-            Core("vacuum", "진공기",      "3티어: 진공청소기","선행: 속도 II & 반경 II", "hold2", new Vector2(-380, 0), 1, true, cTool);
-            Core("hold3",  "흡입속도 III","흡입 속도 III",    "선행: 진공청소기", "vacuum", new Vector2(-380, -76), 3, false, cTool);
+            // ===== [v3.1] 코어 28노드 — 구장비(빗자루·청소기) 제거, 그랩팩 진화 모듈로 전면 개편! =====
+            // 1) 왼쪽(-X): 그랩팩 진화·흡입·피버
+            Core("hold1",  "그랩속도 I",  "그랩 속도 I",            "시작 노드", "", new Vector2(-76, 0), 3, false, cTool);
+            Core("rad1",   "그랩반경 I",  "그랩 반경·사거리 I",     "선행: 그랩속도 I", "hold1", new Vector2(-152, 0), 3, false, cTool);
+            Core("broom",  "가속 코어",   "★ 2단계: 가속 그랩팩",   "선행: 속도 I & 반경 I", "rad1", new Vector2(-228, 0), 1, true, cTool);
+            Core("hold2",  "그랩속도 II", "그랩 속도 II",           "선행: 가속 코어", "broom", new Vector2(-304, 0), 4, false, cTool);
+            Core("rad2",   "그랩반경 II", "그랩 반경·사거리 II",    "선행: 가속 코어", "broom", new Vector2(-228, -76), 4, false, cTool);
+            Core("fever",  "피버 엔진",   "피버 엔진",              "선행: 그랩속도 II", "hold2", new Vector2(-304, 76), 3, false, cTool);
+            Core("vacuum", "자석 코어",   "★ 3단계: 전자석 그랩팩", "선행: 속도 II & 반경 II", "hold2", new Vector2(-380, 0), 1, true, cTool);
+            Core("hold3",  "그랩속도 III","그랩 속도 III",          "선행: 자석 코어", "vacuum", new Vector2(-380, -76), 3, false, cTool);
 
             // 2) 오른쪽(+X): 걸레질·얼룩·방독면·기동
             Core("speed1", "이동속도 I",  "운동화 I",         "시작 노드", "", new Vector2(76, 0), 3, false, cSurv);
@@ -1453,10 +1445,10 @@ namespace TrashCleaner3D
             if (n != null) return n.name;
             switch (id)
             {
-                case "hold1": return "흡입속도 I"; case "rad1": return "흡입반경 I";
-                case "broom": return "빗자루"; case "hold2": return "흡입속도 II";
-                case "rad2": return "흡입반경 II"; case "vacuum": return "진공기";
-                case "hold3": return "흡입속도 III"; case "fever": return "피버 엔진";
+                case "hold1": return "그랩속도 I"; case "rad1": return "그랩반경 I";
+                case "broom": return "가속 코어"; case "hold2": return "그랩속도 II";
+                case "rad2": return "그랩반경 II"; case "vacuum": return "자석 코어";
+                case "hold3": return "그랩속도 III"; case "fever": return "피버 엔진";
                 case "bin1": return "수거통 I"; case "price1": return "정산단가 I";
                 case "cart": return "리어카"; case "bin2": return "수거통 II";
                 case "price2": return "정산단가 II"; case "damas": return "다마스";

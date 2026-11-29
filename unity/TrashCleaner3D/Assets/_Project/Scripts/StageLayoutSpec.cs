@@ -151,46 +151,46 @@ namespace TrashCleaner3D
         }
 
         // ============================================================
-        // STAGE 2 · 아파트 (거실 + 방 3개)
+        // STAGE 2 · 아파트 (100m²: 12.5m × 8.0m · 층고 & 문 1.5배 = 4.05m · 택배 박스 특화)
         // ============================================================
         private static StagePlan BuildApartment()
         {
             var p = new StagePlan
             {
-                stage = 2, themeName = "신축 아파트 (방 3개)", expandShell = true,
-                minX = -4.8f, maxX = 4.8f, minZ = -4.8f, maxZ = 3.4f,
-                ceilingHeight = 2.7f,
+                stage = 2, themeName = "신축 아파트 (100m² · 박스 대폭발)", expandShell = true,
+                minX = -6.25f, maxX = 6.25f, minZ = -4.6f, maxZ = 3.4f,
+                ceilingHeight = 4.05f,
                 wallColor = new Color(0.94f, 0.93f, 0.90f),
                 floorColor = new Color(0.80f, 0.70f, 0.55f),
                 accentColor = new Color(0.46f, 0.72f, 0.94f)
             };
 
-            p.rooms.Add(new StageRoomSpec { name = "거실", minX = -1.6f, maxX = 4.6f, minZ = -0.4f, maxZ = 3.2f, floorY = 0f, count = 3373 });
-            p.rooms.Add(new StageRoomSpec { name = "안방", minX = -4.5f, maxX = -2.2f, minZ = 0.9f, maxZ = 3.2f, floorY = 0f, count = 1687 });
-            p.rooms.Add(new StageRoomSpec { name = "작은방·아이방", minX = -4.5f, maxX = -2.2f, minZ = -4.6f, maxZ = -0.9f, floorY = 0f, count = 1533 });
-            p.rooms.Add(new StageRoomSpec { name = "주방·다이닝", minX = -1.6f, maxX = 4.6f, minZ = -4.6f, maxZ = -0.9f, floorY = 0f, count = 2607 });
+            p.rooms.Add(new StageRoomSpec { name = "거실", minX = -1.6f, maxX = 6.0f, minZ = -0.4f, maxZ = 3.2f, floorY = 0f, count = 3600 });
+            p.rooms.Add(new StageRoomSpec { name = "안방", minX = -6.0f, maxX = -2.2f, minZ = 0.5f, maxZ = 3.2f, floorY = 0f, count = 1900 });
+            p.rooms.Add(new StageRoomSpec { name = "작은방·아이방", minX = -6.0f, maxX = -2.2f, minZ = -4.4f, maxZ = -0.9f, floorY = 0f, count = 1700 });
+            p.rooms.Add(new StageRoomSpec { name = "주방·다이닝", minX = -1.6f, maxX = 6.0f, minZ = -4.4f, maxZ = -0.9f, floorY = 0f, count = 2800 });
 
-            // 방 3개를 가르는 내벽 (문틈 포함)
+            // 방 3개를 가르는 내벽 (층고 4.05m + 높은 문틈 1.5배!)
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = -1.9f, from = -4.8f, to = 3.4f, height = 2.7f,
-                gapCenter = new[] { 2.0f, -2.6f }, gapWidth = new[] { 1.1f, 1.1f },
+                alongX = false, fixedCoord = -1.9f, from = -4.6f, to = 3.4f, height = 4.05f,
+                gapCenter = new[] { 2.0f, -2.6f }, gapWidth = new[] { 1.4f, 1.4f },
                 color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = true, fixedCoord = -0.6f, from = -1.9f, to = 4.8f, height = 2.7f,
-                gapCenter = new[] { 2.4f }, gapWidth = new[] { 1.8f },
+                alongX = true, fixedCoord = -0.6f, from = -1.9f, to = 6.25f, height = 4.05f,
+                gapCenter = new[] { 2.4f }, gapWidth = new[] { 2.2f },
                 color = p.wallColor
             });
 
             AddKitchen(p, -1.9f, -0.6f, p.rooms[3]);
             AddApartmentFurniture(p);
-            p.lights.Add(new StageLightSpec { pos = new Vector3(1.6f, 2.6f, 1.4f), intensity = 8f, range = 14f });
-            p.lights.Add(new StageLightSpec { pos = new Vector3(1.6f, 2.6f, -2.6f), intensity = 8f, range = 14f });
-            p.lights.Add(new StageLightSpec { pos = new Vector3(-3.3f, 2.6f, 2.0f), intensity = 6f, range = 9f });
-            p.lights.Add(new StageLightSpec { pos = new Vector3(-3.3f, 2.6f, -2.8f), intensity = 6f, range = 9f });
-            p.cameras.Add(new StageCameraSpec { pos = new Vector3(4.55f, 2.45f, 3.05f), yaw = -135f, range = 9f, halfAngle = 36f });
+            p.lights.Add(new StageLightSpec { pos = new Vector3(2.2f, 3.6f, 1.4f), intensity = 10f, range = 16f });
+            p.lights.Add(new StageLightSpec { pos = new Vector3(2.2f, 3.6f, -2.6f), intensity = 10f, range = 16f });
+            p.lights.Add(new StageLightSpec { pos = new Vector3(-4.0f, 3.6f, 1.8f), intensity = 8f, range = 12f });
+            p.lights.Add(new StageLightSpec { pos = new Vector3(-4.0f, 3.6f, -2.6f), intensity = 8f, range = 12f });
+            p.cameras.Add(new StageCameraSpec { pos = new Vector3(5.9f, 3.4f, 3.05f), yaw = -135f, range = 10f, halfAngle = 36f });
             return p;
         }
 
@@ -218,34 +218,34 @@ namespace TrashCleaner3D
         }
 
         // ============================================================
-        // STAGE 3 · 대형 식당 (홀 + 주방 + 세척실)
+        // STAGE 3 · 대형 식당 (135m²: 15.0m × 9.0m · 바닥 오염물 대폭 특화)
         // ============================================================
         private static StagePlan BuildGrandDiner()
         {
             var p = new StagePlan
             {
-                stage = 3, themeName = "200석 대형 식당", expandShell = true,
-                minX = -6f, maxX = 6f, minZ = -6.5f, maxZ = 2.5f,
-                ceilingHeight = 3.2f,
+                stage = 3, themeName = "200석 대형 식당 (135m² · 오염 집중)", expandShell = true,
+                minX = -7.5f, maxX = 7.5f, minZ = -6.5f, maxZ = 2.5f,
+                ceilingHeight = 3.4f,
                 wallColor = new Color(0.88f, 0.84f, 0.76f),
                 floorColor = new Color(0.52f, 0.44f, 0.36f),
                 accentColor = new Color(0.94f, 0.52f, 0.22f)
             };
 
-            p.rooms.Add(new StageRoomSpec { name = "홀", minX = -5.8f, maxX = 5.8f, minZ = -1.9f, maxZ = 2.3f, floorY = 0f, count = 17500 });
-            p.rooms.Add(new StageRoomSpec { name = "주방", minX = -5.8f, maxX = 0.6f, minZ = -6.3f, maxZ = -2.1f, floorY = 0f, count = 12500 });
-            p.rooms.Add(new StageRoomSpec { name = "세척실·창고", minX = 1.2f, maxX = 5.8f, minZ = -6.3f, maxZ = -2.1f, floorY = 0f, count = 7500 });
+            p.rooms.Add(new StageRoomSpec { name = "홀", minX = -7.2f, maxX = 7.2f, minZ = -1.9f, maxZ = 2.3f, floorY = 0f, count = 17500 });
+            p.rooms.Add(new StageRoomSpec { name = "주방", minX = -7.2f, maxX = 0.6f, minZ = -6.3f, maxZ = -2.1f, floorY = 0f, count = 12500 });
+            p.rooms.Add(new StageRoomSpec { name = "세척실·창고", minX = 1.2f, maxX = 7.2f, minZ = -6.3f, maxZ = -2.1f, floorY = 0f, count = 7500 });
 
             p.walls.Add(new StageWallSpec
             {
-                alongX = true, fixedCoord = -2.0f, from = -6f, to = 6f, height = 3.2f,
-                gapCenter = new[] { -2.6f, 3.4f }, gapWidth = new[] { 2.2f, 1.3f },
+                alongX = true, fixedCoord = -2.0f, from = -7.5f, to = 7.5f, height = 3.4f,
+                gapCenter = new[] { -3.0f, 3.8f }, gapWidth = new[] { 2.4f, 1.6f },
                 color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = 0.9f, from = -6.5f, to = -2.0f, height = 3.2f,
-                gapCenter = new[] { -4.2f }, gapWidth = new[] { 1.1f },
+                alongX = false, fixedCoord = 0.9f, from = -6.5f, to = -2.0f, height = 3.4f,
+                gapCenter = new[] { -4.2f }, gapWidth = new[] { 1.3f },
                 color = p.wallColor
             });
 
@@ -279,39 +279,39 @@ namespace TrashCleaner3D
         }
 
         // ============================================================
-        // STAGE 4 · 펜트하우스 (복층 감각의 더블하이트 + 고급 인테리어)
+        // STAGE 4 · 펜트하우스 (169m²: 13.0m × 13.0m · CCTV 감시 & 고급 귀중품 특화)
         // ============================================================
         private static StagePlan BuildPenthouse()
         {
             var p = new StagePlan
             {
-                stage = 4, themeName = "복층 펜트하우스", expandShell = true,
-                minX = -5.5f, maxX = 5.5f, minZ = -6.1f, maxZ = 2.9f,
-                ceilingHeight = 4.0f,
+                stage = 4, themeName = "복층 펜트하우스 (169m² · 귀중품·보안)", expandShell = true,
+                minX = -6.5f, maxX = 6.5f, minZ = -10.1f, maxZ = 2.9f,
+                ceilingHeight = 4.2f,
                 wallColor = new Color(0.95f, 0.92f, 0.86f),
                 floorColor = new Color(0.84f, 0.82f, 0.78f),
                 accentColor = new Color(0.92f, 0.76f, 0.30f)
             };
 
-            p.rooms.Add(new StageRoomSpec { name = "더블하이트 거실", minX = -1.8f, maxX = 5.3f, minZ = -1.8f, maxZ = 2.7f, floorY = 0f, count = 24374 });
-            p.rooms.Add(new StageRoomSpec { name = "다이닝·주방", minX = -5.3f, maxX = -2.0f, minZ = -1.8f, maxZ = 2.7f, floorY = 0f, count = 11250 });
-            p.rooms.Add(new StageRoomSpec { name = "안방", minX = -5.3f, maxX = -0.1f, minZ = -5.9f, maxZ = -2.0f, floorY = 0f, count = 15000 });
-            p.rooms.Add(new StageRoomSpec { name = "욕실·드레스룸", minX = 0.2f, maxX = 5.3f, minZ = -5.9f, maxZ = -2.0f, floorY = 0f, count = 9376 });
+            p.rooms.Add(new StageRoomSpec { name = "더블하이트 거실", minX = -1.8f, maxX = 6.2f, minZ = -2.8f, maxZ = 2.7f, floorY = 0f, count = 24374 });
+            p.rooms.Add(new StageRoomSpec { name = "다이닝·주방", minX = -6.2f, maxX = -2.0f, minZ = -2.8f, maxZ = 2.7f, floorY = 0f, count = 11250 });
+            p.rooms.Add(new StageRoomSpec { name = "안방·스위트", minX = -6.2f, maxX = -0.1f, minZ = -9.8f, maxZ = -3.1f, floorY = 0f, count = 15000 });
+            p.rooms.Add(new StageRoomSpec { name = "욕실·드레스룸", minX = 0.2f, maxX = 6.2f, minZ = -9.8f, maxZ = -3.1f, floorY = 0f, count = 9376 });
 
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = -1.9f, from = -1.8f, to = 2.9f, height = 4.0f,
-                gapCenter = new[] { 0.9f }, gapWidth = new[] { 2.2f }, color = p.wallColor
+                alongX = false, fixedCoord = -1.9f, from = -2.9f, to = 2.9f, height = 4.2f,
+                gapCenter = new[] { 0.6f }, gapWidth = new[] { 2.4f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = true, fixedCoord = -1.9f, from = -5.5f, to = 5.5f, height = 4.0f,
-                gapCenter = new[] { -3.5f, 2.8f }, gapWidth = new[] { 1.4f, 1.8f }, color = p.wallColor
+                alongX = true, fixedCoord = -2.9f, from = -6.5f, to = 6.5f, height = 4.2f,
+                gapCenter = new[] { -3.8f, 3.0f }, gapWidth = new[] { 1.8f, 2.0f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = 0.1f, from = -6.1f, to = -1.9f, height = 4.0f,
-                gapCenter = new[] { -3.9f }, gapWidth = new[] { 1.2f }, color = p.wallColor
+                alongX = false, fixedCoord = 0.1f, from = -10.1f, to = -2.9f, height = 4.2f,
+                gapCenter = new[] { -6.4f }, gapWidth = new[] { 1.6f }, color = p.wallColor
             });
 
             // 고급 인테리어: 대형 샹들리에·골드 트림·파노라마 창틀·마블 기둥
@@ -333,45 +333,46 @@ namespace TrashCleaner3D
             p.lights.Add(new StageLightSpec { pos = new Vector3(-3.4f, 2.6f, 0.6f), color = new Color(1f, 0.90f, 0.74f), intensity = 7f, range = 10f });
             p.lights.Add(new StageLightSpec { pos = new Vector3(-2.6f, 2.6f, -4.2f), color = new Color(1f, 0.92f, 0.80f), intensity = 7f, range = 10f });
             p.lights.Add(new StageLightSpec { pos = new Vector3(3.0f, 2.6f, -4.2f), color = new Color(0.90f, 0.94f, 1f), intensity = 6f, range = 9f });
-            p.cameras.Add(new StageCameraSpec { pos = new Vector3(5.25f, 3.4f, 2.6f), yaw = -135f, range = 11f });
-            p.cameras.Add(new StageCameraSpec { pos = new Vector3(-5.25f, 3.4f, -5.8f), yaw = 45f, range = 11f });
+            p.cameras.Add(new StageCameraSpec { pos = new Vector3(6.2f, 3.6f, 2.6f), yaw = -135f, range = 12f });
+            p.cameras.Add(new StageCameraSpec { pos = new Vector3(-6.2f, 3.6f, -9.6f), yaw = 45f, range = 12f });
+            p.cameras.Add(new StageCameraSpec { pos = new Vector3(6.2f, 3.6f, -9.6f), yaw = 135f, range = 12f });
             return p;
         }
 
         // ============================================================
-        // STAGE 5 · 대형 공장 (폐업 직전 악덕 사장 비자금 창고)
+        // STAGE 5 · 대형 공장·창고 (350m²: 25.0m × 14.0m · 고내구 단단한 중량물 특화)
         // ============================================================
         private static StagePlan BuildFactory()
         {
             var p = new StagePlan
             {
-                stage = 5, themeName = "폐업 직전 악덕 공장", expandShell = true,
-                minX = -8f, maxX = 8f, minZ = -8.5f, maxZ = 3.5f,
-                ceilingHeight = 5.0f,
+                stage = 5, themeName = "대형 물류 창고 (350m² · 초고내구)", expandShell = true,
+                minX = -12.5f, maxX = 12.5f, minZ = -10.5f, maxZ = 3.5f,
+                ceilingHeight = 5.4f,
                 wallColor = new Color(0.70f, 0.71f, 0.70f),
                 floorColor = new Color(0.44f, 0.45f, 0.44f),
                 accentColor = new Color(0.96f, 0.62f, 0.18f)
             };
 
-            p.rooms.Add(new StageRoomSpec { name = "생산동 A", minX = -7.8f, maxX = -0.2f, minZ = -8.3f, maxZ = -2.7f, floorY = 0f, count = 23182 });
-            p.rooms.Add(new StageRoomSpec { name = "생산동 B", minX = 0.2f, maxX = 7.8f, minZ = -8.3f, maxZ = -2.7f, floorY = 0f, count = 23182 });
-            p.rooms.Add(new StageRoomSpec { name = "자재 창고", minX = -7.8f, maxX = -0.2f, minZ = -2.5f, maxZ = 3.3f, floorY = 0f, count = 21636 });
-            p.rooms.Add(new StageRoomSpec { name = "사장실·비자금", minX = 0.2f, maxX = 7.8f, minZ = -2.5f, maxZ = 3.3f, floorY = 0f, count = 17000 });
+            p.rooms.Add(new StageRoomSpec { name = "생산동 A", minX = -12.1f, maxX = -0.3f, minZ = -10.2f, maxZ = -3.4f, floorY = 0f, count = 23182 });
+            p.rooms.Add(new StageRoomSpec { name = "생산동 B", minX = 0.3f, maxX = 12.1f, minZ = -10.2f, maxZ = -3.4f, floorY = 0f, count = 23182 });
+            p.rooms.Add(new StageRoomSpec { name = "자재 창고", minX = -12.1f, maxX = -0.3f, minZ = -3.0f, maxZ = 3.2f, floorY = 0f, count = 21636 });
+            p.rooms.Add(new StageRoomSpec { name = "사장실·비자금", minX = 0.3f, maxX = 12.1f, minZ = -3.0f, maxZ = 3.2f, floorY = 0f, count = 17000 });
 
             p.walls.Add(new StageWallSpec
             {
-                alongX = true, fixedCoord = -2.6f, from = -8f, to = 8f, height = 5.0f,
-                gapCenter = new[] { -4.2f, 4.2f }, gapWidth = new[] { 2.6f, 2.6f }, color = p.wallColor
+                alongX = true, fixedCoord = -3.2f, from = -12.5f, to = 12.5f, height = 5.4f,
+                gapCenter = new[] { -6.0f, 6.0f }, gapWidth = new[] { 3.2f, 3.2f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = 0f, from = -8.5f, to = -2.6f, height = 5.0f,
-                gapCenter = new[] { -5.6f }, gapWidth = new[] { 2.2f }, color = p.wallColor
+                alongX = false, fixedCoord = 0f, from = -10.5f, to = -3.2f, height = 5.4f,
+                gapCenter = new[] { -6.8f }, gapWidth = new[] { 2.8f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = 0f, from = -2.6f, to = 3.5f, height = 5.0f,
-                gapCenter = new[] { 0.6f }, gapWidth = new[] { 1.3f }, color = p.wallColor
+                alongX = false, fixedCoord = 0f, from = -3.2f, to = 3.5f, height = 5.4f,
+                gapCenter = new[] { 0.4f }, gapWidth = new[] { 1.8f }, color = p.wallColor
             });
 
             // 생산 라인 2줄 + 컨베이어 + 기계
@@ -410,39 +411,39 @@ namespace TrashCleaner3D
         }
 
         // ============================================================
-        // STAGE 6 · 백화점 (중앙 홀 + 명품관 + 푸드코트 + 생활관)
+        // STAGE 6 · 백화점 (300m²: 20.0m × 15.0m · 전체 강화 + 명품 장물 폭발!)
         // ============================================================
         private static StagePlan BuildDepartmentStore()
         {
             var p = new StagePlan
             {
-                stage = 6, themeName = "폐점 백화점", expandShell = true,
-                minX = -8f, maxX = 8f, minZ = -10.2f, maxZ = 1.8f,
-                ceilingHeight = 4.8f,
+                stage = 6, themeName = "폐점 백화점 (300m² · 명품 노다지)", expandShell = true,
+                minX = -10.0f, maxX = 10.0f, minZ = -13.2f, maxZ = 1.8f,
+                ceilingHeight = 5.0f,
                 wallColor = new Color(0.92f, 0.90f, 0.86f),
                 floorColor = new Color(0.86f, 0.84f, 0.80f),
                 accentColor = new Color(0.98f, 0.80f, 0.28f)
             };
 
-            p.rooms.Add(new StageRoomSpec { name = "중앙 홀", minX = -4.4f, maxX = 4.4f, minZ = -6.6f, maxZ = 1.6f, floorY = 0f, count = 22000 });
-            p.rooms.Add(new StageRoomSpec { name = "명품관", minX = 4.8f, maxX = 7.8f, minZ = -5.8f, maxZ = 1.6f, floorY = 0f, count = 17000 });
-            p.rooms.Add(new StageRoomSpec { name = "푸드코트", minX = -7.8f, maxX = -4.8f, minZ = -5.8f, maxZ = 1.6f, floorY = 0f, count = 14000 });
-            p.rooms.Add(new StageRoomSpec { name = "생활관·가전", minX = -7.8f, maxX = 7.8f, minZ = -9.9f, maxZ = -7.1f, floorY = 0f, count = 32000 });
+            p.rooms.Add(new StageRoomSpec { name = "중앙 홀", minX = -4.6f, maxX = 4.6f, minZ = -8.4f, maxZ = 1.5f, floorY = 0f, count = 22000 });
+            p.rooms.Add(new StageRoomSpec { name = "명품관", minX = 5.0f, maxX = 9.7f, minZ = -8.4f, maxZ = 1.5f, floorY = 0f, count = 17000 });
+            p.rooms.Add(new StageRoomSpec { name = "푸드코트", minX = -9.7f, maxX = -5.0f, minZ = -8.4f, maxZ = 1.5f, floorY = 0f, count = 14000 });
+            p.rooms.Add(new StageRoomSpec { name = "생활관·가전", minX = -9.7f, maxX = 9.7f, minZ = -12.9f, maxZ = -8.9f, floorY = 0f, count = 32000 });
 
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = -4.6f, from = -6.9f, to = 1.8f, height = 4.8f,
-                gapCenter = new[] { -2.0f }, gapWidth = new[] { 3.0f }, color = p.wallColor
+                alongX = false, fixedCoord = -4.8f, from = -8.6f, to = 1.8f, height = 5.0f,
+                gapCenter = new[] { -3.0f }, gapWidth = new[] { 3.4f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = false, fixedCoord = 4.6f, from = -6.9f, to = 1.8f, height = 4.8f,
-                gapCenter = new[] { -2.0f }, gapWidth = new[] { 3.0f }, color = p.wallColor
+                alongX = false, fixedCoord = 4.8f, from = -8.6f, to = 1.8f, height = 5.0f,
+                gapCenter = new[] { -3.0f }, gapWidth = new[] { 3.4f }, color = p.wallColor
             });
             p.walls.Add(new StageWallSpec
             {
-                alongX = true, fixedCoord = -6.9f, from = -8f, to = 8f, height = 4.8f,
-                gapCenter = new[] { -6.3f, 6.3f }, gapWidth = new[] { 2.4f, 2.4f }, color = p.wallColor
+                alongX = true, fixedCoord = -8.6f, from = -10.0f, to = 10.0f, height = 5.0f,
+                gapCenter = new[] { -7.2f, 7.2f }, gapWidth = new[] { 2.8f, 2.8f }, color = p.wallColor
             });
 
             // 중앙 홀: 대형 조형물 + 에스컬레이터 데코 + 진열대
@@ -485,25 +486,25 @@ namespace TrashCleaner3D
         }
 
         // ============================================================
-        // STAGE 7 · 재벌 회장 대저택 (본관 + 차고 + 서재 + 연회장 + 비밀 금고)
+        // STAGE 7 · 재벌 회장 대저택 (500m²: 25.0m × 20.0m · 양·단단함·오염·박스·보물 총출동!)
         // ============================================================
         private static StagePlan BuildMansion()
         {
             var p = new StagePlan
             {
-                stage = 7, themeName = "재벌 회장 대저택", expandShell = false,
-                minX = -5f, maxX = 5f, minZ = -4f, maxZ = 4f,
-                ceilingHeight = 0f,
+                stage = 7, themeName = "재벌 회장 대저택 (500m² · 최종 총결산)", expandShell = true,
+                minX = -12.5f, maxX = 12.5f, minZ = -16.0f, maxZ = 4.0f,
+                ceilingHeight = 9.2f,
                 wallColor = new Color(0.93f, 0.90f, 0.84f),
                 floorColor = new Color(0.84f, 0.81f, 0.76f),
                 accentColor = new Color(0.92f, 0.74f, 0.24f)
             };
 
-            // 1F 대청 + 차고(북서) + 응접실(남중앙). 두 계단(서남 1F→2F, 동남 2F→3F)은 절대 막지 않는다!
-            p.rooms.Add(new StageRoomSpec { name = "1F 본관 대청", minX = -1.2f, maxX = 4.7f, minZ = -0.4f, maxZ = 3.7f, floorY = 0f, count = 20000 });
-            p.rooms.Add(new StageRoomSpec { name = "1F 차고", minX = -4.7f, maxX = -1.5f, minZ = 1.2f, maxZ = 3.7f, floorY = 0f, count = 8000 });
-            p.rooms.Add(new StageRoomSpec { name = "1F 응접실", minX = -2.8f, maxX = 2.9f, minZ = -3.7f, maxZ = -0.6f, floorY = 0f, count = 9000 });
-            p.rooms.Add(new StageRoomSpec { name = "2F 연회장", minX = -2.6f, maxX = 4.6f, minZ = -3.7f, maxZ = 3.7f, floorY = 3.11f, count = 32000 });
+            // 1F 대확장 (500m²) + 2F/3F 연결 구역
+            p.rooms.Add(new StageRoomSpec { name = "1F 본관 대청", minX = -1.2f, maxX = 12.0f, minZ = -3.8f, maxZ = 3.7f, floorY = 0f, count = 24000 });
+            p.rooms.Add(new StageRoomSpec { name = "1F 대형 차고", minX = -12.0f, maxX = -1.5f, minZ = 1.2f, maxZ = 3.7f, floorY = 0f, count = 11000 });
+            p.rooms.Add(new StageRoomSpec { name = "1F 남관 대연회실", minX = -12.0f, maxX = 12.0f, minZ = -15.6f, maxZ = -4.4f, floorY = 0f, count = 22000 });
+            p.rooms.Add(new StageRoomSpec { name = "2F 연회장", minX = -2.6f, maxX = 4.6f, minZ = -3.7f, maxZ = 3.7f, floorY = 3.11f, count = 28000 });
             p.rooms.Add(new StageRoomSpec { name = "2F 서재·집무실", minX = -4.7f, maxX = -3.05f, minZ = 0.9f, maxZ = 3.7f, floorY = 3.11f, count = 10000 });
             p.rooms.Add(new StageRoomSpec { name = "3F 비밀 금고", minX = -4.7f, maxX = -2.0f, minZ = -3.7f, maxZ = -1.2f, floorY = 6.11f, count = 12000 });
             p.rooms.Add(new StageRoomSpec { name = "3F 연구실·복도", minX = -4.7f, maxX = 2.5f, minZ = -1.0f, maxZ = 3.7f, floorY = 6.11f, count = 15000 });

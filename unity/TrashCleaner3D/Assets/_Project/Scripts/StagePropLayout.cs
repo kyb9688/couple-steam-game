@@ -22,16 +22,21 @@ namespace TrashCleaner3D
 
         public static Plan GetPlan(int stage)
         {
+            // [v3.1] 스테이지별 뚜렷한 특색:
+            // ST.1 자취방(잔쓰레기 위주, 큰 박스 2개만) / ST.2 아파트(택배 박스 대폭 증가 34개)
+            // ST.3 식당(바닥 기름때·양념 오염 52개!) / ST.4 펜트하우스(고급 귀중품·CCTV)
+            // ST.5 창고(단단한 중량물·박스 46개, HP 95) / ST.6 백화점(전체 강화 + 털 것 폭발)
+            // ST.7 대저택(양·단단함·오염·박스·보물 전부 총출동!)
             switch (stage)
             {
-                case 1: return new Plan { pileCount = 8,  stainCount = 6,  pileHp = 5.5f,  stainHp = 2.2f, stainReward = 22 };
-                case 2: return new Plan { pileCount = 22, stainCount = 14, pileHp = 13.0f, stainHp = 2.6f, stainReward = 38 };
-                case 3: return new Plan { pileCount = 24, stainCount = 36, pileHp = 24.0f, stainHp = 2.8f, stainReward = 65 };
-                case 4: return new Plan { pileCount = 30, stainCount = 20, pileHp = 40.0f, stainHp = 3.2f, stainReward = 110 };
-                case 5: return new Plan { pileCount = 40, stainCount = 22, pileHp = 62.0f, stainHp = 3.6f, stainReward = 185 };
-                case 6: return new Plan { pileCount = 34, stainCount = 26, pileHp = 85.0f, stainHp = 4.0f, stainReward = 280 };
-                case 7: return new Plan { pileCount = 44, stainCount = 28, pileHp = 120.0f,stainHp = 4.5f, stainReward = 450 };
-                default: return new Plan { pileCount = 8, stainCount = 6,  pileHp = 5.5f,  stainHp = 2.2f, stainReward = 22 };
+                case 1: return new Plan { pileCount = 2,  stainCount = 5,  pileHp = 5.0f,   stainHp = 2.0f, stainReward = 22 };
+                case 2: return new Plan { pileCount = 34, stainCount = 12, pileHp = 12.0f,  stainHp = 2.5f, stainReward = 38 };
+                case 3: return new Plan { pileCount = 16, stainCount = 52, pileHp = 22.0f,  stainHp = 2.8f, stainReward = 72 };
+                case 4: return new Plan { pileCount = 26, stainCount = 22, pileHp = 38.0f,  stainHp = 3.2f, stainReward = 115 };
+                case 5: return new Plan { pileCount = 46, stainCount = 20, pileHp = 95.0f,  stainHp = 3.8f, stainReward = 195 };
+                case 6: return new Plan { pileCount = 40, stainCount = 30, pileHp = 110.0f, stainHp = 4.2f, stainReward = 300 };
+                case 7: return new Plan { pileCount = 56, stainCount = 42, pileHp = 155.0f, stainHp = 4.8f, stainReward = 480 };
+                default: return new Plan { pileCount = 2, stainCount = 5,  pileHp = 5.0f,   stainHp = 2.0f, stainReward = 22 };
             }
         }
 

@@ -94,7 +94,8 @@ namespace TrashCleaner3D
         /// </summary>
         public float TrashCompression => CurrentStage switch
         {
-            4 => 2.2f, 5 => 1.9f, 6 => 2.3f, 7 => 2.7f, _ => 1f
+            // [v3.1] 스테이지별 특색: ST.5 창고 단단함 대폭 상향(2.9x), ST.6 백화점 강화(2.35x), ST.7 최종(3.25x)
+            2 => 1.05f, 3 => 1.15f, 4 => 1.65f, 5 => 2.90f, 6 => 2.35f, 7 => 3.25f, _ => 1f
         };
 
         /// <summary>[v2.0] 스테이지별 일반 쓰레기 기본 단가(중복 곱연산 제거 → 7스테이지 지수 경제 곡선).</summary>
@@ -1550,7 +1551,8 @@ namespace TrashCleaner3D
             if (!CoreLoopConfig.EnableTreasureBranch) return;
             if (Phase != GamePhase.Phase1_TrashRemoval) return;
 
-            int planned = CurrentStage switch { 1 => 3, 2 => 4, 3 => 5, 4 => 6, 5 => 7, 6 => 8, 7 => 10, _ => 3 };
+            // [v3.1] 스테이지별 보물 특색: ST.4 펜트하우스 귀중품 증가(10), ST.6 백화점 털 것 폭발(22), ST.7 총출동(24)
+            int planned = CurrentStage switch { 1 => 3, 2 => 5, 3 => 6, 4 => 10, 5 => 8, 6 => 22, 7 => 24, _ => 3 };
             if (_pickupTreasuresFoundThisStage >= planned) return;
 
             int stageTotal = trashSwarm != null ? Mathf.Max(100, trashSwarm.StageTotalItems) : 1400;
@@ -1801,10 +1803,10 @@ namespace TrashCleaner3D
             {
                 case "hold1": LvHold1++; break;
                 case "rad1": LvRad1++; break;
-                case "broom": HasBroom = true; ShowToast("★ 2티어 빗자루 해금!"); break;
+                case "broom": HasBroom = true; ShowToast("★ 2단계 가속 부스터 그랩팩 해금!"); break;
                 case "hold2": LvHold2++; break;
                 case "rad2": LvRad2++; break;
-                case "vacuum": HasVacuum = true; ShowToast("★ 3티어 진공청소기 해금!"); break;
+                case "vacuum": HasVacuum = true; ShowToast("★ 3단계 전자석 흡입 그랩팩 해금!"); break;
                 case "hold3": LvHold3++; break;
                 case "fever": LvFever++; break;
 

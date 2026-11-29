@@ -154,6 +154,8 @@ namespace TrashCleaner3D
 
         public int HoveredCount => _selectedIndices.Count;
         public float MaxSelectedCharge01 { get; private set; }
+        // [v3.1] 단일 통합 홀드 주기 타이머: 개별 쓰레기 차징 위상 어긋남으로 손 속도가 간헐적 폭주하는 버그를 근본 차단!
+        private float _holdCycleTimer;
 
         /// <summary>
         /// [v2.6] 그랩팩 회수 1회에 쓰레기를 손과 나란히 끌어오는 시간(초). 0이면 기존 거리 기반.
@@ -1307,7 +1309,6 @@ namespace TrashCleaner3D
         {
             if (!active || !isHolding)
             {
-                // [v2.2] 홀드를 떼면 이전 차징을 0으로 초기화 → 스쳐간 쓰레기가 갑자기 빨리 주워지는 버그 방지!
                 for (int k = 0; k < _selectedIndices.Count; k++)
                 {
                     int idx = _selectedIndices[k];
@@ -1316,6 +1317,7 @@ namespace TrashCleaner3D
                 }
                 _isHoldingNow = false;
                 _lockedIndices.Clear();
+                _holdCycleTimer = 0f;
             }
             _selectedIndices.Clear();
             _selectedSet.Clear();
@@ -1325,6 +1327,7 @@ namespace TrashCleaner3D
 
             if (!active || maxSelectCount <= 0 || _unitCount == 0 || cursorRadius <= 0.01f)
             {
+                _holdCycleTimer = 0f;
                 MaxSelectedCharge01 = 0f;
                 return;
             }
@@ -1344,6 +1347,7 @@ namespace TrashCleaner3D
                     }
                     if (Mathf.Abs(_units[idx].pos.y - aimPoint.y) > 1.50f)
                     {
+                        _units[idx].holdCharge = 0f;
                         _lockedIndices.RemoveAt(i);
                         continue;
                     }
@@ -1351,6 +1355,7 @@ namespace TrashCleaner3D
                     d.y = 0f;
                     if (d.sqrMagnitude > rSq)
                     {
+                        _units[idx].holdCharge = 0f;
                         _lockedIndices.RemoveAt(i);
                         continue;
                     }
@@ -1415,13 +1420,8 @@ namespace TrashCleaner3D
                 }
             }
 
-            float maxC = 0f;
-            for (int k = 0; k < _selectedIndices.Count; k++)
-            {
-                float c = _units[_selectedIndices[k]].holdCharge;
-                if (c > maxC) maxC = c;
-            }
-            MaxSelectedCharge01 = maxC;
+            if (_selectedIndices.Count == 0) _holdCycleTimer = 0f;
+            MaxSelectedCharge01 = Mathf.Clamp01(_holdCycleTimer);
         }
 
         /// <summary>[v1.9] 단타 클릭(lmbDown) 시 즉시 차징 보너스를 줘서 톡!톡! 줍기 손맛 강화.</summary>
@@ -1445,7 +1445,12 @@ namespace TrashCleaner3D
             fxOrigin = Vector3.zero;
             _isHoldingNow = holdActive && _selectedIndices.Count > 0;
 
-            if (!_isHoldingNow || _unitCount == 0) return 0;
+            if (!_isHoldingNow || _unitCount == 0)
+            {
+                _holdCycleTimer = 0f;
+                MaxSelectedCharge01 = 0f;
+                return 0;
+            }
 
             // [v2.2] 공중 비행 중인 쓰레기(state==2)까지 합산해 수거통 용량을 단 1개도 넘지 않게 예약 제한!
             int flyingToPlayer = 0;
@@ -1454,22 +1459,42 @@ namespace TrashCleaner3D
                 int ai = _activeIndices[a];
                 if (ai >= 0 && ai < _unitCount && _units[ai].state == 2) flyingToPlayer++;
             }
-            int remainingBinSpace = manager != null
+            bool unlimitedBin = manager != null && manager.HasWhiteHole;
+            int remainingBinSpace = unlimitedBin ? 9999 : (manager != null
                 ? Mathf.Max(0, manager.BinCapacity - manager.CollectingCount - flyingToPlayer)
-                : 9999;
+                : 9999);
             if (remainingBinSpace <= 0)
             {
+                _holdCycleTimer = 0f;
                 MaxSelectedCharge01 = 0f;
                 return 0;
             }
 
             _suckDestination = suckDest;
             Vector3 destPos = suckDest != null ? suckDest.position : Vector3.zero;
-            float rate = 1f / Mathf.Max(0.04f, holdDurationSeconds);
+            // [v3.1] 단일 통합 홀드 타이머로 1회 수거 주기를 정직하게 측정 (위상 어긋남·급가속 원천 차단!)
+            float dur = Mathf.Max(0.05f, holdDurationSeconds);
+            _holdCycleTimer = Mathf.Min(1f, _holdCycleTimer + Mathf.Min(dt, 0.05f) / dur);
+
+            for (int k = 0; k < _selectedIndices.Count; k++)
+            {
+                int idx = _selectedIndices[k];
+                if (idx >= 0 && idx < _unitCount && _units[idx].state == 0)
+                {
+                    _units[idx].holdCharge = _holdCycleTimer;
+                }
+            }
+
+            if (_holdCycleTimer < 1f)
+            {
+                MaxSelectedCharge01 = _holdCycleTimer;
+                return 0;
+            }
+
+            // 주기 1.0 도달 → 락온된 쓰레기 일괄 수거 후 타이머를 정확히 0으로 리셋!
+            _holdCycleTimer = 0f;
             float heavyDamage = manager != null ? manager.HeavyTickDamage : 1f;
             int picked = 0;
-            float maxC = 0f;
-
             bool rolledCrit = critChance > 0f && Random.value < critChance;
 
             for (int k = 0; k < _selectedIndices.Count; k++)
@@ -1478,30 +1503,23 @@ namespace TrashCleaner3D
                 int idx = _selectedIndices[k];
                 if (idx < 0 || idx >= _unitCount || _units[idx].state != 0) continue;
 
-                if (manager != null && manager.ToolTier >= 2) ActivateUnitForCharge(idx);
-                _units[idx].holdCharge = Mathf.Min(1f, _units[idx].holdCharge + dt * rate);
-                if (_units[idx].holdCharge > maxC) maxC = _units[idx].holdCharge;
-
-                if (_units[idx].holdCharge >= 1f)
+                _units[idx].holdCharge = 0f;
+                if (_units[idx].hp > 0f)
                 {
-                    if (_units[idx].hp > 0f)
+                    _units[idx].hp -= heavyDamage;
+                    fxOrigin = _units[idx].pos;
+                    if (_units[idx].hp <= 0f)
                     {
-                        _units[idx].hp -= heavyDamage;
-                        _units[idx].holdCharge = 0.50f;
-                        fxOrigin = _units[idx].pos;
-                        if (_units[idx].hp <= 0f)
-                        {
-                            StartUnitSuck(idx, 2, destPos, false);
-                            picked++;
-                        }
-                        continue;
+                        StartUnitSuck(idx, 2, destPos, false);
+                        picked++;
                     }
-
-                    if (picked == 0) fxOrigin = _units[idx].pos;
-                    StartUnitSuck(idx, 2, destPos, rolledCrit);
-                    picked++;
-                    if (rolledCrit) didCrit = true;
+                    continue;
                 }
+
+                if (picked == 0) fxOrigin = _units[idx].pos;
+                StartUnitSuck(idx, 2, destPos, rolledCrit);
+                picked++;
+                if (rolledCrit) didCrit = true;
             }
 
             int chainAllowed = Mathf.Min(chainExtraCount, Mathf.Max(0, remainingBinSpace - picked));
@@ -1511,7 +1529,7 @@ namespace TrashCleaner3D
                 if (chained > 0) didChain = true;
             }
 
-            MaxSelectedCharge01 = picked > 0 ? 0f : maxC;
+            MaxSelectedCharge01 = 0f;
             return picked;
         }
 

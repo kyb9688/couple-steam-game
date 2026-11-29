@@ -154,17 +154,17 @@ namespace TrashCleaner3D
                 case V18Effect.BulkThreshold: return $"원격 기준 -{v * 100f:0.#}%";
                 case V18Effect.BulkSettle: return $"대량 정산 +{v * 100f:0.#}%";
                 case V18Effect.RemoteCooldown: return $"원격 쿨다운 -{v * 100f:0.#}%";
-                case V18Effect.TwoHand: return level > 0 ? "양손 교차 줍기 해금 (+1개)!" : "양손 줍기 잠김";
-                case V18Effect.OrbUnlock: return level > 0 ? "4단계 장비: 산업용 사이클론 청소기 해금!" : "사이클론 잠김";
-                case V18Effect.OrbPull: return $"사이클론 흡입력 +{v * 100f:0.#}%";
-                case V18Effect.OrbRadius: return $"사이클론 반경 +{v * 100f:0.#}%";
-                case V18Effect.OrbCharge: return $"사이클론 출력 +{v * 100f:0.#}%";
-                case V18Effect.OrbSize: return $"기류 확장 +{v * 100f:0.#}%";
-                case V18Effect.OrbCash: return $"사이클론 정산 +{v * 100f:0.#}%";
-                case V18Effect.OrbBurst: return $"터빈 충격 +{v * 100f:0.#}%";
-                case V18Effect.OrbFly: return $"회오리 가속 +{v * 100f:0.#}%";
-                case V18Effect.OrbAuto: return level > 0 ? "사이클론 터보 과급 해금!" : "터보 과급 잠김";
-                case V18Effect.BhUnlock: return level > 0 ? "5단계 장비: 자율 청소 드론 편대 해금!" : "청소 드론 잠김";
+                case V18Effect.TwoHand: return level > 0 ? "양손 교차 그랩팩 해금 (+1개)!" : "양손 그랩팩 잠김";
+                case V18Effect.OrbUnlock: return level > 0 ? "4단계: 다중 복제 그랩팩 러쉬 해금!" : "복제 그랩팩 잠김";
+                case V18Effect.OrbPull: return $"복제손 흡입력 +{v * 100f:0.#}%";
+                case V18Effect.OrbRadius: return $"복제손 전개 반경 +{v * 100f:0.#}%";
+                case V18Effect.OrbCharge: return $"복제손 수거 출력 +{v * 100f:0.#}%";
+                case V18Effect.OrbSize: return $"복제손 범위 확장 +{v * 100f:0.#}%";
+                case V18Effect.OrbCash: return $"복제손 정산 +{v * 100f:0.#}%";
+                case V18Effect.OrbBurst: return $"복제손 충격파 +{v * 100f:0.#}%";
+                case V18Effect.OrbFly: return $"복제손 가속 +{v * 100f:0.#}%";
+                case V18Effect.OrbAuto: return level > 0 ? "천수관음 초고속 복제 과급 해금!" : "복제 과급 잠김";
+                case V18Effect.BhUnlock: return level > 0 ? "상시 보조: 자율 청소 드론 편대 해금!" : "자율 드론 잠김";
                 case V18Effect.BhRadius: return $"드론 탐지 반경 +{v * 100f:0.#}%";
                 case V18Effect.BhCount: return $"동시 전개 드론 +{v:0}대";
                 case V18Effect.BhSpin: return $"드론 선회 속도 +{v * 100f:0.#}%";
@@ -224,7 +224,7 @@ namespace TrashCleaner3D
             new BranchDef { id = "bag",     label = "봉투·파괴",     color = new Color(0.980f, 0.740f, 0.240f), angle = -112 }, // 위쪽 좌
             new BranchDef { id = "bin",     label = "수거·정산",     color = new Color(0.360f, 0.900f, 0.540f), angle = 90 },  // 아래쪽 중앙
             new BranchDef { id = "vehicle", label = "차량·운송",     color = new Color(0.680f, 0.760f, 0.880f), angle = 64 },  // 아래쪽 우
-            new BranchDef { id = "gear",    label = "사이클론·드론", color = new Color(0.220f, 0.960f, 0.860f), angle = 154 }, // 왼쪽 위
+            new BranchDef { id = "gear",    label = "복제손·드론",   color = new Color(0.220f, 0.960f, 0.860f), angle = 154 }, // 왼쪽 위
             new BranchDef { id = "roomba",  label = "로봇청소기",    color = new Color(0.720f, 0.560f, 0.960f), angle = -68 }, // 위쪽 우
             new BranchDef { id = "fever",   label = "피버·콤보",     color = new Color(0.980f, 0.480f, 0.280f), angle = 206 }, // 왼쪽 아래
             new BranchDef { id = "oxygen",  label = "방독면·산소",   color = new Color(0.400f, 0.880f, 0.680f), angle = -18 }, // 오른쪽 위
@@ -309,16 +309,16 @@ namespace TrashCleaner3D
             N("vehicle_1_2", "풀로드 보너스","대량 상차 보너스",        "만재 정산 +20%",           3, 1, 2, 3, 480000,  2.20f, "vehicle_1_1", 1, false, V18Effect.BulkSettle, 0.20f),
             N("vehicle_1_3", "초고속 물류",  "★ 초고속 물류 완성",     "원격 수거 쿨다운 -22%",    3, 1, 3, 3, 5200000, 2.30f, "vehicle_1_2", 1, true,  V18Effect.RemoteCooldown, 0.22f),
 
-            // 4: 사이클론·드론 (4·5티어 최종 특수청소 장비 계보!)
-            N("gear_0_0", "★ 사이클론 청소기","★ 4단계: 산업용 사이클론 해금", "강력 회오리 기류로 광역 흡입!", 4, 0, 0, 1, 650000,   1.00f, "vacuum", 1, true,  V18Effect.OrbUnlock, 1.0f),
-            N("gear_0_1", "광역 회오리",     "사이클론 반경 확대",           "사이클론 반경 +20% 확장",       4, 0, 1, 3, 1100000,  2.10f, "gear_0_0", 1, false, V18Effect.OrbRadius, 0.20f),
-            N("gear_0_2", "고압 터빈",       "사이클론 흡입 출력",           "사이클론 흡입력 +35% 강화",     4, 0, 2, 3, 2400000,  2.15f, "gear_0_1", 1, false, V18Effect.OrbCharge, 0.35f),
-            N("gear_0_3", "터보 과급기",     "★ 사이클론 터보 과급 완성",   "초고속 회오리 과급 모드!",      4, 0, 3, 1, 5500000,  1.00f, "gear_0_2", 1, true,  V18Effect.OrbAuto, 1.0f),
+            // 4: 복제손·드론 ([v3.1] 구장비 사이클론 삭제 → 다중 복제 그랩팩 러쉬 + 상시 자율 드론 + 밸런스 개편!)
+            N("gear_0_0", "★ 복제 그랩팩",   "★ 4단계: 다중 복제 그랩팩 러쉬", "허공에서 복제손 6개가 동시 낚아채기!", 4, 0, 0, 1, 280000,   1.00f, "vacuum", 1, true,  V18Effect.OrbUnlock, 1.0f),
+            N("gear_0_1", "복제 전개 반경",  "복제손 전개 반경 확대",          "복제손 전개 반경 +20% 확장",           4, 0, 1, 3, 520000,   2.05f, "gear_0_0", 1, false, V18Effect.OrbRadius, 0.20f),
+            N("gear_0_2", "복제 과출력",     "복제손 수거 출력 강화",          "복제손 수거 출력 +35% 강화",           4, 0, 2, 3, 1200000,  2.10f, "gear_0_1", 1, false, V18Effect.OrbCharge, 0.35f),
+            N("gear_0_3", "★ 천수관음 과급", "★ 초고속 다중 복제 과급",        "복제 그랩팩 초고속 러쉬!",             4, 0, 3, 1, 2800000,  1.00f, "gear_0_2", 1, true,  V18Effect.OrbAuto, 1.0f),
 
-            N("gear_1_0", "★ 청소 드론 편대","★ 5단계: 자율 청소 드론 해금", "청소 드론 1대가 주변 자동 흡입!",4, 1, 0, 1, 6500000,  1.00f, "gear_0_1", 1, true,  V18Effect.BhUnlock, 1.0f),
-            N("gear_1_1", "광역 드론 센서",  "드론 탐지 반경 확대",          "드론 흡입 반경 +25% 확장",      4, 1, 1, 3, 9500000,  2.10f, "gear_1_0", 1, false, V18Effect.BhRadius, 0.25f),
-            N("gear_1_2", "삼중 드론 편대",  "★ 다중 드론 편대 (+2대)",      "드론 최대 3대 동시 전개!",      4, 1, 2, 2, 18000000, 2.20f, "gear_1_1", 1, false, V18Effect.BhCount, 1.0f),
-            N("gear_1_3", "★ 직결 메가 호스","★ 최종기: 트럭 직결 호스 정산","수거통 75% 시 트럭 직결 정산!", 4, 1, 3, 1, 45000000, 1.00f, "gear_1_2", 1, true,  V18Effect.WhUnlock, 1.0f),
+            N("gear_1_0", "★ 자율 드론 편대","★ 상시 보조: 자율 청소 드론",    "공중 자율 드론이 상시 자동 수거!",     4, 1, 0, 1, 2800000,  1.00f, "gear_0_1", 1, true,  V18Effect.BhUnlock, 1.0f),
+            N("gear_1_1", "광역 드론 센서",  "드론 탐지 반경 확대",            "드론 흡입 반경 +25% 확장",             4, 1, 1, 3, 4500000,  2.05f, "gear_1_0", 1, false, V18Effect.BhRadius, 0.25f),
+            N("gear_1_2", "삼중 드론 편대",  "★ 다중 드론 편대 (+2대)",        "자율 드론 최대 3대 동시 전개!",        4, 1, 2, 2, 9500000,  2.15f, "gear_1_1", 1, false, V18Effect.BhCount, 1.0f),
+            N("gear_1_3", "★ 직결 메가 호스","★ 최종기: 트럭 직결 호스 정산",  "수거통 제한 없이 트럭 직결 정산!",     4, 1, 3, 1, 22000000, 1.00f, "gear_1_2", 1, true,  V18Effect.WhUnlock, 1.0f),
 
             // 5: 로봇청소기
             N("roomba_0_0", "고속 모터 I",    "로봇 주행 가속 I",         "로봇 이동 속도 +20%",       5, 0, 0, 3, 2400,    1.95f, "roomba", 1, false, V18Effect.RoombaSpeed, 0.20f),
