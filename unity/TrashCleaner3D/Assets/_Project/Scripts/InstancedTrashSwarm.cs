@@ -871,6 +871,104 @@ namespace TrashCleaner3D
             }
         }
 
+        // [v3.2] 가구 밑/내부 쓰레기 스폰 원천 차단용 풋프린트 목록 (XZ + 층 Y)
+        private struct FurnitureFootprint
+        {
+            public float minX, maxX, minZ, maxZ, floorY;
+        }
+        private readonly List<FurnitureFootprint> _furnitureRects = new List<FurnitureFootprint>(64);
+
+        private void CollectFurnitureFootprints(int stage)
+        {
+            _furnitureRects.Clear();
+            // 1) StageLayoutSpec에 정의된 모든 스테이지 가구(침대·책상·소파·카운터·선반·냉장고 등)
+            StagePlan plan = StageLayoutSpec.Get(stage);
+            if (plan != null && plan.props != null)
+            {
+                for (int i = 0; i < plan.props.Count; i++)
+                {
+                    var pr = plan.props[i];
+                    if (pr == null || !pr.collider) continue;
+                    // 천장 조명/샹들리에 등 높이 떠 있는 장식은 제외 (바닥에서 1.6m 이내 가구만)
+                    float bottomY = pr.pos.y - pr.size.y * 0.5f;
+                    float floorY = pr.pos.y < 2.2f ? 0f : pr.pos.y < 5.2f ? 3.11f : 6.11f;
+                    if (bottomY - floorY > 1.4f) continue;
+
+                    float hx = Mathf.Abs(pr.size.x) * 0.5f + 0.16f;
+                    float hz = Mathf.Abs(pr.size.z) * 0.5f + 0.16f;
+                    _furnitureRects.Add(new FurnitureFootprint
+                    {
+                        minX = pr.pos.x - hx, maxX = pr.pos.x + hx,
+                        minZ = pr.pos.z - hz, maxZ = pr.pos.z + hz,
+                        floorY = floorY
+                    });
+                }
+            }
+
+            // 2) 씬에 기본 배치된 가구 콜라이더(ST.1 침대·책상·의자·선반 등)까지 전부 수집!
+            var cols = FindObjectsByType<Collider>(FindObjectsSortMode.None);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Collider col = cols[i];
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (col.GetComponentInParent<FirstPersonCleanerController>() != null) continue;
+                if (col.GetComponentInParent<CleanableTarget>() != null) continue;
+                if (col.GetComponentInParent<InteractiveDoor>() != null) continue;
+                if (col.GetComponentInParent<TreasureTarget>() != null) continue;
+
+                string nm = col.name;
+                if (nm.IndexOf("Floor", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Wall", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Ceiling", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Partition", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Parking", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Truck", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Vehicle", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Stair", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Curb", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                Bounds b = col.bounds;
+                if (b.size.x > 6.5f || b.size.z > 6.5f) continue; // 거대 바닥/벽 구조물 제외
+                if (b.size.x < 0.18f && b.size.z < 0.18f) continue;
+                float floorY = b.center.y < 2.2f ? 0f : b.center.y < 5.2f ? 3.11f : 6.11f;
+                if (b.min.y - floorY > 1.35f) continue;
+
+                _furnitureRects.Add(new FurnitureFootprint
+                {
+                    minX = b.min.x - 0.16f, maxX = b.max.x + 0.16f,
+                    minZ = b.min.z - 0.16f, maxZ = b.max.z + 0.16f,
+                    floorY = floorY
+                });
+            }
+        }
+
+        private bool IsInsideFurniture(Vector3 pos)
+        {
+            for (int i = 0; i < _furnitureRects.Count; i++)
+            {
+                FurnitureFootprint f = _furnitureRects[i];
+                if (Mathf.Abs(pos.y - f.floorY) > 1.8f) continue;
+                if (pos.x >= f.minX && pos.x <= f.maxX && pos.z >= f.minZ && pos.z <= f.maxZ)
+                    return true;
+            }
+            return false;
+        }
+
+        private Vector3 PushOutOfFurniture(Vector3 pos, RoomZoneDef room)
+        {
+            if (!IsInsideFurniture(pos)) return pos;
+            for (int tries = 0; tries < 10; tries++)
+            {
+                Vector3 cand = new Vector3(
+                    Random.Range(room.minX + 0.2f, room.maxX - 0.2f),
+                    pos.y,
+                    Random.Range(room.minZ + 0.2f, room.maxZ - 0.2f));
+                if (!IsInsideFurniture(cand)) return cand;
+            }
+            return pos;
+        }
+
         public void SpawnForStage(int stage)
         {
             if (meshTypes.Count == 0) BuildProceduralTypes();
@@ -883,6 +981,7 @@ namespace TrashCleaner3D
                 StopCoroutine(_spawnRoutine);
                 _spawnRoutine = null;
             }
+            CollectFurnitureFootprints(stage);
 
             _currentStageLayout = Mathf.Clamp(stage, 1, 7);
             _rooms = GetRoomsForStage(_currentStageLayout);
@@ -1035,6 +1134,9 @@ namespace TrashCleaner3D
                 pos.z -= 1.45f;
             }
 
+            // [v3.2] 침대·책상·의자·소파 등 가구 밑/내부 스폰 원천 차단!
+            pos = PushOutOfFurniture(pos, room);
+
             int smallTypes = Mathf.Min(5, meshTypes.Count);
             int tIdx = (i < n * 0.45f) ? ((i / 6) % smallTypes) : Random.Range(0, smallTypes);
             AddUnit(pos, pos, false, tIdx, roomIdx, 0, 0f, baseVal, deferSector: true);
@@ -1048,6 +1150,7 @@ namespace TrashCleaner3D
                 Random.Range(room.minX + margin, Mathf.Max(room.minX + margin, room.maxX - margin)),
                 room.floorY + 0.14f,
                 Random.Range(room.minZ + margin, Mathf.Max(room.minZ + margin, room.maxZ - margin)));
+            pos = PushOutOfFurniture(pos, room);
             if (_currentStageLayout == 1)
             {
                 if (pos.x < -1.95f && pos.z < -1.10f) pos.y += 0.56f;
@@ -1081,6 +1184,7 @@ namespace TrashCleaner3D
                     room.floorY + 0.06f,
                     Mathf.Clamp(origin.z + off.y, room.minZ, room.maxZ)
                 );
+                land = PushOutOfFurniture(land, room);
                 AddUnit(origin + Vector3.up * 0.35f, land, true, Random.Range(0, smallTypeCount), rIdx, 0, 0f, baseVal, deferSector: false);
             }
         }

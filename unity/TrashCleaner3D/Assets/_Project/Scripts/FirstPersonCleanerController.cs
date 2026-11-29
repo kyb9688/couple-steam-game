@@ -1171,10 +1171,9 @@ namespace TrashCleaner3D
                     continue;
                 }
 
-                // [v2.0] 벽/천장/문틀 같은 대형 구조물만 시선 차단! 의자·침대·책상 같은 가구는 밑 쓰레기 흡입 허용!
+                // [v3.2] 오직 벽·파티션·천장 같은 구조물만 시선 차단! 침대·책상·의자·옷장·냉장고 등 가구는 절대 차단하지 않음!
                 string hName = h.collider.name;
                 bool isWallOrStructure =
-                    h.collider.bounds.size.y >= 1.85f ||
                     hName.IndexOf("Wall", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     hName.IndexOf("Partition", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     hName.IndexOf("Ceiling", StringComparison.OrdinalIgnoreCase) >= 0;
