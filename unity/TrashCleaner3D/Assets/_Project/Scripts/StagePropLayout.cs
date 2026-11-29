@@ -25,12 +25,12 @@ namespace TrashCleaner3D
             switch (stage)
             {
                 case 1: return new Plan { pileCount = 8,  stainCount = 6,  pileHp = 5.5f,  stainHp = 2.2f, stainReward = 22 };
-                case 2: return new Plan { pileCount = 26, stainCount = 12, pileHp = 13.0f, stainHp = 2.6f, stainReward = 38 };
-                case 3: return new Plan { pileCount = 18, stainCount = 44, pileHp = 24.0f, stainHp = 2.8f, stainReward = 65 };
-                case 4: return new Plan { pileCount = 32, stainCount = 22, pileHp = 40.0f, stainHp = 3.2f, stainReward = 110 };
-                case 5: return new Plan { pileCount = 38, stainCount = 24, pileHp = 62.0f, stainHp = 3.6f, stainReward = 185 };
-                case 6: return new Plan { pileCount = 26, stainCount = 18, pileHp = 85.0f, stainHp = 4.0f, stainReward = 280 };
-                case 7: return new Plan { pileCount = 48, stainCount = 32, pileHp = 120.0f,stainHp = 4.5f, stainReward = 450 };
+                case 2: return new Plan { pileCount = 22, stainCount = 14, pileHp = 13.0f, stainHp = 2.6f, stainReward = 38 };
+                case 3: return new Plan { pileCount = 24, stainCount = 36, pileHp = 24.0f, stainHp = 2.8f, stainReward = 65 };
+                case 4: return new Plan { pileCount = 30, stainCount = 20, pileHp = 40.0f, stainHp = 3.2f, stainReward = 110 };
+                case 5: return new Plan { pileCount = 40, stainCount = 22, pileHp = 62.0f, stainHp = 3.6f, stainReward = 185 };
+                case 6: return new Plan { pileCount = 34, stainCount = 26, pileHp = 85.0f, stainHp = 4.0f, stainReward = 280 };
+                case 7: return new Plan { pileCount = 44, stainCount = 28, pileHp = 120.0f,stainHp = 4.5f, stainReward = 450 };
                 default: return new Plan { pileCount = 8, stainCount = 6,  pileHp = 5.5f,  stainHp = 2.2f, stainReward = 22 };
             }
         }
@@ -126,10 +126,10 @@ namespace TrashCleaner3D
                     Vector3 p = PickPoint(room, placed, 0.65f, 0.95f, stage);
                     p.y = room.floorY + 0.014f;
                     c.ConfigureForLayout(_root, p, plan.stainHp, plan.stainReward);
-                    // Stage 3 치킨집 주방: 진한 황금 갈색 튀김 기름때/양념 얼룩으로 선명하게 강조!
+                    // Stage 3 대형 식당 주방: 진한 황금 갈색 튀김 기름때/양념 얼룩으로 선명하게 강조!
                     if (stage == 3)
                     {
-                        c.displayName = i % 3 == 0 ? "치킨 양념 얼룩" : "튀김 기름때";
+                        c.displayName = i % 3 == 0 ? "양념 얼룩" : "튀김 기름때";
                         foreach (var r in c.GetComponentsInChildren<Renderer>(true))
                         {
                             if (r != null && r.material != null)
@@ -193,14 +193,14 @@ namespace TrashCleaner3D
         {
             switch (stage)
             {
-                case 1: return 110;
-                case 2: return 320;
-                case 3: return 820;
-                case 4: return 2200;
-                case 5: return 5400;
-                case 6: return 9500;
-                case 7: return 18000;
-                default: return 120;
+                case 1: return 160;
+                case 2: return 600;
+                case 3: return 2200;
+                case 4: return 9000;
+                case 5: return 35000;
+                case 6: return 130000;
+                case 7: return 800000;
+                default: return 160;
             }
         }
 
@@ -437,10 +437,8 @@ namespace TrashCleaner3D
             }
             else if (stage == 3)
             {
-                if (p.x < -1.45f) p.x = Random.Range(-1.20f, 1.85f);
-                if (p.z < -1.25f) p.z = Random.Range(-1.10f, 1.35f);
-                if (p.x < 0.35f && p.z > 0.95f) p.z = Random.Range(-0.90f, 0.75f);
-                if (p.x > 0.65f && p.z > 0.85f) p.z = Random.Range(-0.80f, 0.70f); // 현관문 스윙 비움!
+                // 대형 식당: 현관문 스윙 구역만 비운다(나머지는 넓은 홀/주방을 그대로 사용)
+                if (p.x > 0.65f && p.z > 1.05f) p.z = Random.Range(-1.10f, 0.90f);
             }
             else
             {

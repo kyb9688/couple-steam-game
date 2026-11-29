@@ -42,7 +42,7 @@ namespace TrashCleaner3D
                 shortName = "반지하 원룸",
                 title = "직장인 반지하 원룸",
                 sizeLabel = "9.4m × 7.8m · 원룸",
-                trashLabel = "쓰레기 1,400개",
+                trashLabel = "쓰레기 1,200개",
                 cctvLabel = "CCTV 없음",
                 clientMemo = "침대 밑 금반지 → 선반",
                 thumbResourcePath = "StageThumbs/stage_01",
@@ -52,79 +52,79 @@ namespace TrashCleaner3D
             {
                 stageNumber = 2,
                 sceneName = "Stage02_Layout_Eunju",
-                shortName = "택배 오피스텔",
-                title = "택배 중독 오피스텔",
-                sizeLabel = "4.2m × 6.8m · 본실·화장실·복도",
-                trashLabel = "쓰레기 4,500개",
-                cctvLabel = "펫캠 1대",
-                clientMemo = "책상 근처 은색 인식표",
+                shortName = "아파트",
+                title = "택배 지옥 신축 아파트 (방 3개)",
+                sizeLabel = "9.6m × 8.2m · 거실·안방·작은방·주방",
+                trashLabel = "쓰레기 9,200개",
+                cctvLabel = "현관 홈캠 1대",
+                clientMemo = "안방 화장대 은색 인식표",
                 thumbResourcePath = "StageThumbs/stage_02",
-                themeColor = new Color(0.76f, 0.56f, 0.36f)
+                themeColor = new Color(0.46f, 0.72f, 0.94f)
             },
             new StageCampaignInfo
             {
                 stageNumber = 3,
                 sceneName = "Stage03_Layout_Eunju",
-                shortName = "치킨집 주방",
-                title = "치킨집 주방 대청소",
-                sizeLabel = "5.5m × 5.0m · 주방·홀",
-                trashLabel = "쓰레기 12,000개",
-                cctvLabel = "주방 CCTV 1대",
+                shortName = "대형 식당",
+                title = "200석 대형 식당 대청소",
+                sizeLabel = "12.0m × 9.0m · 홀·주방·세척실",
+                trashLabel = "쓰레기 37,000개",
+                cctvLabel = "홀 CCTV 2대",
                 clientMemo = "카운터 2달러 지폐",
                 thumbResourcePath = "StageThumbs/stage_03",
-                themeColor = new Color(0.88f, 0.48f, 0.18f)
+                themeColor = new Color(0.94f, 0.52f, 0.22f)
             },
             new StageCampaignInfo
             {
                 stageNumber = 4,
                 sceneName = "Stage04_Layout_Eunju",
-                shortName = "맞벌이 육아집",
-                title = "육아 전쟁 맞벌이 부부 집",
-                sizeLabel = "7.2m × 5.8m · 거실·안방·욕실",
-                trashLabel = "쓰레기 26,000개",
-                cctvLabel = "베이비캠 1대",
+                shortName = "펜트하우스",
+                title = "복층 펜트하우스 파티 잔해",
+                sizeLabel = "11.0m × 9.0m · 더블하이트 거실·안방·다이닝",
+                trashLabel = "쓰레기 60,000개",
+                cctvLabel = "고급 홈캠 2대",
                 clientMemo = "거실장 위 첫 돌 금반지",
                 thumbResourcePath = "StageThumbs/stage_04",
-                themeColor = new Color(0.86f, 0.44f, 0.50f)
+                themeColor = new Color(0.92f, 0.76f, 0.30f)
             },
             new StageCampaignInfo
             {
                 stageNumber = 5,
                 sceneName = "Stage05_Layout_Eunju",
-                shortName = "스타트업 사무실",
-                title = "야근 지옥 스타트업 사무실",
-                sizeLabel = "8.5m × 7.0m · 오피스·대표실·탕비실",
-                trashLabel = "쓰레기 48,000개",
-                cctvLabel = "교차 CCTV 2대",
-                clientMemo = "대표실 법인 인감",
+                shortName = "대형 공장",
+                title = "폐업 직전 악덕 공장 (비자금 창고)",
+                sizeLabel = "16.0m × 12.0m · 생산동 2·자재창고·사장실",
+                trashLabel = "쓰레기 85,000개",
+                cctvLabel = "교차 CCTV 3대",
+                clientMemo = "사장실 금고 옆 법인 인감",
                 thumbResourcePath = "StageThumbs/stage_05",
-                themeColor = new Color(0.30f, 0.54f, 0.80f)
+                themeColor = new Color(0.96f, 0.62f, 0.18f)
             },
             new StageCampaignInfo
             {
                 stageNumber = 6,
                 sceneName = "Stage06_Layout_Eunju",
-                shortName = "시골집 농막",
-                title = "시골집 농막 청소 (최강 악취)",
-                sizeLabel = "4.2m × 3.6m · 목조 농막",
-                trashLabel = "쓰레기 35,000개 · 악취 ×1.6",
-                cctvLabel = "처마 방범캠 1대",
-                clientMemo = "구석 할아버지 회중시계",
+                shortName = "백화점",
+                title = "폐점 백화점 통째로 청소 (중앙 홀·명품관·푸드코트)",
+                sizeLabel = "16.0m × 12.0m · 중앙 홀·명품관·푸드코트·생활관",
+                trashLabel = "쓰레기 85,000개 (최대 규모)",
+                cctvLabel = "중앙 감시캠 4대",
+                clientMemo = "명품관 금고 옆 스마트키",
                 thumbResourcePath = "StageThumbs/stage_06",
-                themeColor = new Color(0.42f, 0.62f, 0.30f)
+                themeColor = new Color(0.98f, 0.80f, 0.28f)
             },
             new StageCampaignInfo
             {
                 stageNumber = 7,
                 sceneName = "Stage07_Layout_Eunju",
-                shortName = "3층 펜트하우스",
-                title = "최종 의뢰: 3층 복층 펜트하우스",
-                sizeLabel = "10m × 8m × 3층 복층!",
-                trashLabel = "쓰레기 100,000개 (1F·2F·3F)",
-                cctvLabel = "고속 홈캠 2대",
-                clientMemo = "3층 금고 옆 스포츠카 키",
+                shortName = "재벌 대저택",
+                title = "최종 의뢰: 재벌 회장 대저택 (비밀 금고까지)",
+                sizeLabel = "10m × 8m × 3층 · 본관·차고·서재·연회장·금고",
+                trashLabel = "쓰레기 110,000개 (최고 밀도)",
+                cctvLabel = "저택 경비캠 3대",
+                clientMemo = "비밀 금고 안 순금괴",
                 thumbResourcePath = "StageThumbs/stage_07",
-                themeColor = new Color(0.92f, 0.72f, 0.16f)
+                themeColor = new Color(0.92f, 0.74f, 0.24f)
             }
         };
 
@@ -266,5 +266,8 @@ namespace TrashCleaner3D
             var info = GetInfo(stageNum);
             return Application.CanStreamedLevelBeLoaded(info.sceneName);
         }
+
+        /// <summary>[v2.5] 7단계 = 재벌 회장 대저택(시설 파괴 + 슈킹 모듈 전용 스테이지).</summary>
+        public static bool IsMansionStage(int stageNum) => Mathf.Clamp(stageNum, 1, TotalStages) == 7;
     }
 }

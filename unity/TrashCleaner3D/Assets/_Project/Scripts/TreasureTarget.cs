@@ -35,6 +35,17 @@ namespace TrashCleaner3D
         public float suspicionGain = 18f;
         public bool isFromBox = false;
 
+        [Header("v2.5 실시간 슈킹")]
+        /// <summary>7단계 저택 특수 장비 ID(turbo/blackcard/antigrav). 비어 있으면 일반 보물.</summary>
+        public string specialModuleId = "";
+        /// <summary>발견 후 자동 안전 반환까지 남은 시간(0 이하 = 제한 없음).</summary>
+        public float revealLife = 0f;
+        public float revealAge = 0f;
+        /// <summary>금고 개방으로 나온 고가치 장물.</summary>
+        public bool isVaultLoot = false;
+
+        public bool IsSpecialModule => !string.IsNullOrEmpty(specialModuleId);
+
         public TreasureState State { get; private set; } = TreasureState.HiddenInRoom;
 
         private Vector3 _initialPos;
@@ -85,25 +96,31 @@ namespace TrashCleaner3D
         {
             if (State != TreasureState.HiddenInRoom || _renderers == null || _mpb == null) return;
 
+            if (revealLife > 0f) revealAge += Time.deltaTime;
+
             // 은은한 제자리 반짝임 + 살짝 부유 회전 (과한 기둥 없이 진짜 보물처럼!)
             float bob = 0.03f + 0.02f * Mathf.Sin(Time.time * 2.8f + _initialPos.x);
             transform.position = _initialPos + Vector3.up * bob;
-            transform.Rotate(Vector3.up, 28f * Time.deltaTime, Space.World);
+            transform.Rotate(Vector3.up, (IsSpecialModule ? 46f : 28f) * Time.deltaTime, Space.World);
 
             _sparkleTimer -= Time.deltaTime;
             if (_sparkleTimer <= 0f)
             {
-                _sparkleTimer = _highlighted ? 0.7f : 2.8f;
-                Color spCol = isDesignatedLostItem ? new Color(0.45f, 0.94f, 1f) : new Color(1f, 0.88f, 0.36f);
-                SparkleBurst.Spawn(transform.position + Vector3.up * 0.12f, 5, 0.32f, spCol);
+                _sparkleTimer = _highlighted ? 0.7f : (IsSpecialModule ? 1.1f : 2.8f);
+                Color spCol = IsSpecialModule ? new Color(0.55f, 1f, 0.90f)
+                    : isDesignatedLostItem ? new Color(0.45f, 0.94f, 1f) : new Color(1f, 0.88f, 0.36f);
+                SparkleBurst.Spawn(transform.position + Vector3.up * 0.12f, IsSpecialModule ? 8 : 5, 0.32f, spCol);
             }
 
             float pulse = 0.32f + 0.28f * Mathf.Sin(Time.time * 3.8f);
             if (_highlighted) pulse += 0.60f;
+            if (IsSpecialModule) pulse += 0.35f + 0.25f * Mathf.Sin(Time.time * 5.4f);
 
-            Color glow = isDesignatedLostItem
-                ? new Color(0.20f, 0.84f, 1.0f) * pulse
-                : new Color(1.0f, 0.80f, 0.16f) * pulse;
+            Color glow = IsSpecialModule
+                ? new Color(0.35f, 1.0f, 0.82f) * pulse
+                : isDesignatedLostItem
+                    ? new Color(0.20f, 0.84f, 1.0f) * pulse
+                    : new Color(1.0f, 0.80f, 0.16f) * pulse;
 
             for (int i = 0; i < _renderers.Length; i++)
             {
@@ -128,6 +145,7 @@ namespace TrashCleaner3D
             isFromBox = fromBox;
             State = TreasureState.HiddenInRoom;
             _highlighted = false;
+            revealAge = 0f;
             transform.position = worldPos;
             _initialPos = worldPos;
             _initialRot = transform.rotation;
@@ -195,6 +213,7 @@ namespace TrashCleaner3D
             }
             State = TreasureState.HiddenInRoom;
             _highlighted = false;
+            revealAge = 0f;
             transform.position = _initialPos;
             transform.rotation = _initialRot;
             gameObject.SetActive(true);

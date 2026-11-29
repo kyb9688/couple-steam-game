@@ -103,7 +103,9 @@ namespace TrashCleaner3D
                 float rad = Mathf.Clamp(manager.OrbPullRadius, 1.8f, 4.6f);
                 _swarm.SetOrbTarget(transform.position, rad, manager.OrbDps);
                 // 프레임당 적정 흡입량 (수거통 여유 공간 엄수!)
-                int pullBudget = Mathf.Clamp(Mathf.RoundToInt(18f * manager.OrbGrowRate), 14, 52);
+                // [v2.5] 프레임당 흡입량을 '손으로 감당 가능한 폭'으로 제한 + 스테이지 압축 쓰레기 반영
+                float comp = Mathf.Max(1f, manager.TrashCompression);
+                int pullBudget = Mathf.Clamp(Mathf.RoundToInt(0.9f * manager.OrbGrowRate / comp), 1, 3);
                 _swarm.PullToOrb(pullBudget);
                 int got = _swarm.ConsumeOrbAbsorbed(out int value);
                 if (got > 0)
@@ -331,7 +333,10 @@ namespace TrashCleaner3D
             if (_swarm != null && !manager.IsBinFull)
             {
                 _swarm.SetBlackHoles(_centers, _count, _radius, manager.BlackHoleSpin, manager.BlackHoleDps);
-                int pullBudget = Mathf.Clamp(22 * _count, 20, 72);
+                // [v2.5] 드론은 '넓게'지지만 프레임당 처리량은 손이 감당할 선까지만 — 압축 쓰레기 반영
+                float comp = Mathf.Max(1f, manager.TrashCompression);
+                int baseBudget = 1 + Mathf.RoundToInt(manager.V18Sum(V18Effect.BhPull)) + Mathf.Max(0, _count - 1);
+                int pullBudget = Mathf.Clamp(Mathf.RoundToInt(baseBudget / comp), 1, 6);
                 _swarm.BlackHoleTick(pullBudget);
                 int got = _swarm.ConsumeVortexAbsorbed(out int value);
                 if (got > 0)

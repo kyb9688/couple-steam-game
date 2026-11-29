@@ -50,7 +50,7 @@ namespace TrashCleaner3D
     ///   전부 강화 노드로 해금해야 작동한다(기본 0/비활성).
     /// - 4시간 캠페인 밸런스: 1회 강화당 1~3% 상승, 스테이지 물량 다중 웨이브(작은 쓰레기 7만+)
     /// </summary>
-    public class GamePrototypeManager : MonoBehaviour
+    public partial class GamePrototypeManager : MonoBehaviour
     {
         [Header("Scene References")]
         public FirstPersonCleanerController player;
@@ -86,6 +86,16 @@ namespace TrashCleaner3D
         public bool IsStageMindMapOpen => Phase == GamePhase.StageMindMap;
         public int CurrentStage { get; private set; } = 1;
         public float StageRewardMult => 1f + (CurrentStage - 1) * 0.22f;
+
+        /// <summary>
+        /// [v2.5] 스테이지별 '압축 쓰레기' 배율 — 장비가 세질수록 쓰레기도 단단해진다(사용자 원칙).
+        /// 손 흡입 1회·구슬/드론의 프레임당 흡입량을 이 값으로 나눠, 5~7단계에서 장비가 방을
+        /// 순식간에 녹이지 않게 한다. 1~3단계는 1.0(기존 손맛 그대로).
+        /// </summary>
+        public float TrashCompression => CurrentStage switch
+        {
+            4 => 2.2f, 5 => 1.9f, 6 => 2.3f, 7 => 2.7f, _ => 1f
+        };
 
         /// <summary>[v2.0] 스테이지별 일반 쓰레기 기본 단가(중복 곱연산 제거 → 7스테이지 지수 경제 곡선).</summary>
         public int CurrentStageTrashBaseValue => CurrentStage switch
@@ -130,7 +140,7 @@ namespace TrashCleaner3D
         public float StenchBlur01 => IsOutsideVentilating ? 0f
             : Mathf.Clamp01((StenchPercent - 75f) / 25f) * (1f - Mathf.Clamp(V18Sum(V18Effect.BlurReduce), 0f, 0.60f));
         public float StenchGainPerSec => CoreLoopConfig.EnableStenchGimmick
-            ? (CurrentStage == 6 ? 5.1f : 3.2f) * Mathf.Max(0.18f, 1f - TotalMaskLv * 0.08f) * (1f - Mathf.Clamp(V18Sum(V18Effect.MaskFilter), 0f, 0.55f))
+            ? (CurrentStage == 7 ? 5.1f : CurrentStage >= 5 ? 3.8f : 3.2f) * Mathf.Max(0.18f, 1f - TotalMaskLv * 0.08f) * (1f - Mathf.Clamp(V18Sum(V18Effect.MaskFilter), 0f, 0.55f))
             : 0f;
 
         // ===== v1.7 방독면 '산소 부스트' (기본 잠김 → 산소 부스트 노드로 해금) =====
@@ -376,8 +386,8 @@ namespace TrashCleaner3D
                 if (HasBroom) baseDur *= 0.86f;
                 if (HasVacuum) baseDur *= 0.78f;
                 float workMult = Mathf.Max(0.45f, StenchWorkSpeedMult);
-                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed));
-                return Mathf.Clamp(baseDur / totalSpd, 0.06f, 1.5f);
+                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed)) * MansionSuctionMult;
+                return Mathf.Clamp(baseDur * TrashCompression / totalSpd, 0.05f, 1.9f);
             }
         }
 
@@ -403,7 +413,8 @@ namespace TrashCleaner3D
                 if (HasBroom) baseReach += 0.65f;
                 if (HasVacuum) baseReach += 1.05f;
                 if (HasOrbGun || HasBlackHole) baseReach += 1.20f;
-                return Mathf.Clamp(baseReach, 2.20f, 6.20f);
+                baseReach += MansionReachBonus;
+                return Mathf.Clamp(baseReach, 2.20f, 6.90f);
             }
         }
 
@@ -438,8 +449,8 @@ namespace TrashCleaner3D
         public int ChainExtraCount => V18Sum(V18Effect.ChainCount) > 0f ? 1 + Mathf.RoundToInt(V18Sum(V18Effect.ChainCount)) : 0;
         // [v2.0] 이동속도 폭주 방지 상한선(최대 1.85배 — 실내 쾌속 + 벽 충돌 방지!)
         public float MoveSpeedTotalMult => Mathf.Clamp(
-            StenchMoveSpeedMult * (1f + TotalSpeedLv * 0.05f) * (IsFeverHot && HasFeverEngine ? 1.08f : 1f) * Mathf.Min(1.25f, OxygenMoveMult) * (1f + Mathf.Min(0.35f, V18Sum(V18Effect.MoveSpeed))),
-            0.45f, 1.85f);
+            StenchMoveSpeedMult * (1f + TotalSpeedLv * 0.05f) * (IsFeverHot && HasFeverEngine ? 1.08f : 1f) * Mathf.Min(1.25f, OxygenMoveMult) * (1f + Mathf.Min(0.35f, V18Sum(V18Effect.MoveSpeed))) * MansionMoveMult,
+            0.45f, IsMansionStage ? 2.20f : 1.85f);
         // [v2.0] 중복 곱연산 제거 (StageRewardMult 이중 곱 제거! 합연산 중심으로 예측 가능한 7스테이지 경제!)
         public float EffectiveTrashPriceMult => (1f + TotalPriceLv * 0.12f + V18Sum(V18Effect.Price)) * (HasVipContract ? 1.25f : 1f) * Mathf.Min(1.65f, FeverPriceMult);
         public float FistDamage => (1.45f + TotalFistLv * 0.60f + (HasVacuum ? 1.5f : 0f)) * (1f + V18Sum(V18Effect.FistPower));
@@ -702,6 +713,9 @@ namespace TrashCleaner3D
             ApplyAtmosphereImmediate();
             EnsureEntranceDoorClosedAtStart();
 
+            // [v2.5] 스테이지별 세계 개조(넓힌 껍데기·내벽·소품·조명·카메라)를 먼저 세우고,
+            //        그 좌표 위에 큰 봉투·얼룩·보물·모듈을 배치한다.
+            StageThemeBuilder.Apply(this, CurrentStage);
             StagePropLayout.Apply(this, CurrentStage);
             _propRoot = StagePropLayout.Root;
             CollectTargetsForCurrentStage();
@@ -710,6 +724,9 @@ namespace TrashCleaner3D
 
             // 로봇청소기 보유 수만큼 현재 스테이지에 자동 배치
             RespawnOwnedRoombas();
+
+            // [v2.5] 7단계 재벌 대저택: 훔쳐서 바로 장착할 특수 장비 3종을 저택 곳곳에 숨겨 둔다.
+            if (IsMansionStage) SpawnMansionModulePickups();
 
             // Play 시작 시(또는 스테이지 맵 복귀 시) 7종 스테이지 마인드맵 즉시 오픈!
             if (CampaignProgressStore.OpenMindMapOnNextLoad)
@@ -1044,10 +1061,13 @@ namespace TrashCleaner3D
 
             if (Phase == GamePhase.TreasureDecision)
             {
-                TreasurePopupOpenAge += Time.unscaledDeltaTime;
-                if (TreasureDecisionLockTimer > 0f) TreasureDecisionLockTimer = Mathf.Max(0f, TreasureDecisionLockTimer - Time.unscaledDeltaTime);
-                return;
+                // [v2.5] 팝업 대기 없음 — 혹시 남은 상태가 있으면 즉시 청소 흐름으로 복귀
+                Phase = _phaseBeforeOverlay == GamePhase.Phase2_FloorMopping ? GamePhase.Phase2_FloorMopping : GamePhase.Phase1_TrashRemoval;
+                UnlockCursor(false);
             }
+
+            UpdateLoot(dt);
+            UpdateMansion(dt);
 
             if (Phase != GamePhase.Phase1_TrashRemoval && Phase != GamePhase.Phase2_FloorMopping) return;
 
@@ -1270,6 +1290,11 @@ namespace TrashCleaner3D
             Vector3 popPos = truckBedGoal != null ? truckBedGoal.position + Vector3.up * 0.9f : lowPourOrigin + Vector3.up * 0.5f;
             SpawnFloatingText(popPos, $"{prefix}{count}개 정산 +${totalPay}{multTag}", new Color(0.45f, 1f, 0.55f), 1.9f);
 
+            // [v2.5] 주머니 속 미정산 장물도 트럭 정산과 함께 현금화(배율 적용)
+            Vector3 lootPopPos = truckBedGoal != null ? truckBedGoal.position + Vector3.up * 1.25f : lowPourOrigin + Vector3.up * 0.6f;
+            int lootPay = PayoutPendingLoot(lootPopPos);
+            if (lootPay > 0 && player != null) player.AddCameraShake(0.02f, 0.12f);
+
             CheckPhase1Complete();
             return true;
         }
@@ -1322,10 +1347,12 @@ namespace TrashCleaner3D
             // 파편(작은 쓰레기) 일부 추가 배출 — 연쇄 흡입과 함께 '와르르' 손맛
             if (trashSwarm != null) trashSwarm.SpawnBurstFountain(pos, 10);
 
-            // [v2.1] 택배박스/큰봉투 언박싱 시 숨겨진 귀중품이 나오면 화려한 대형 득템 팝업 오픈!
+            // [v2.1] 택배박스/큰봉투 언박싱 시 숨겨진 귀중품이 나오면 바닥에 실제 보물로 떨어뜨린다!
             TreasureTarget dropped = StagePropLayout.TrySpawnBoxTreasure(pos, CurrentStage);
             if (dropped != null)
             {
+                dropped.revealLife = 14f;
+                dropped.SetHighlighted(true);
                 OpenTreasureDecision(dropped);
             }
 
@@ -1377,7 +1404,7 @@ namespace TrashCleaner3D
             if (_stageCctvs == null) return false;
             for (int i = 0; i < _stageCctvs.Length; i++)
             {
-                if (_stageCctvs[i] != null && !_stageCctvs[i].IsBlinded && _stageCctvs[i].CanSeePosition(worldPos))
+                if (_stageCctvs[i] != null && _stageCctvs[i].CanSpotPosition(worldPos))
                     return true;
             }
             return false;
@@ -1385,57 +1412,13 @@ namespace TrashCleaner3D
 
         public void ReturnTreasure(TreasureTarget t)
         {
-            if (t == null || t.State != TreasureState.HiddenInRoom) return;
-            t.MarkReturned(StagePropLayout.ReturnShelfSlot, StagePropLayout.AllocateReturnShelfSlotIndex());
-            if (t.isDesignatedLostItem)
-            {
-                FoundClientLostItem = true;
-                int tip = Mathf.Max(45, Mathf.RoundToInt(t.value * 0.55f));
-                Money += tip;
-                sfx.PlayChime();
-                SpawnFloatingText(t.transform.position + Vector3.up * 0.45f, $"분실물 선반 보관! +${tip}", new Color(0.32f, 0.96f, 1f), 2.2f);
-                ShowToast($"★ 의뢰인 분실물 선반 보관! (+팁 ${tip} · 5성 확보)");
-            }
-            else
-            {
-                ReturnedCount++;
-                int tip = Mathf.Max(20, Mathf.RoundToInt(t.value * 0.25f));
-                Money += tip;
-                SuspicionPercent = Mathf.Max(0f, SuspicionPercent - 5f);
-                sfx.PlayChime();
-                SpawnFloatingText(t.transform.position + Vector3.up * 0.45f, $"정직 반환! +${tip}", new Color(0.42f, 0.96f, 0.62f), 1.8f);
-                ShowToast($"정직 반환 +${tip} (발각 위험 -5%)");
-            }
+            ReturnTreasureSafely(t);
         }
 
         public void StealTreasure(TreasureTarget t)
         {
-            if (t == null || t.State != TreasureState.HiddenInRoom) return;
-            bool watched = IsPlayerWatchedByCctv(t.transform.position) || (player != null && IsPlayerWatchedByCctv(player.transform.position));
-            t.MarkStolen();
-            int cash = Mathf.Max(50, Mathf.RoundToInt(t.value * 1.35f));
-            Money += cash;
-            StolenCount++;
-            LastStolenValueTotal += cash;
-            LastStolenItemName = t.itemName;
-            sfx.PlaySteal();
-
-            if (t.isDesignatedLostItem)
-            {
-                StoleDesignatedItem = true;
-                SuspicionPercent = 100f;
-                StealAlertFlash01 = 1f;
-                SpawnFloatingText(t.transform.position + Vector3.up * 0.50f, $"지정물 슈킹! +${cash}", new Color(1f, 0.35f, 0.28f), 2.2f);
-                ShowToast($"! 지정 분실물 슈킹! +${cash} (클리어 시 발각 위험 100%!)");
-            }
-            else
-            {
-                float addSusp = t.suspicionGain * (watched ? 1.85f : 1f);
-                SuspicionPercent = Mathf.Clamp(SuspicionPercent + addSusp, 0f, 98f);
-                StealAlertFlash01 = watched ? 0.95f : 0.65f;
-                SpawnFloatingText(t.transform.position + Vector3.up * 0.50f, $"슈킹 +${cash}", new Color(1f, 0.78f, 0.22f), 1.9f);
-                ShowToast(watched ? $"! CCTV 목격 슈킹 +${cash} (위험 +{addSusp:0}%)" : $"몰래 슈킹! +${cash} (발각 위험 {SuspicionPercent:0}%)");
-            }
+            if (t == null) return;
+            BagTreasure(t, CameraExposureAt(t.transform.position));
         }
 
         public void ToggleTabUpgradeTree()
@@ -1541,6 +1524,7 @@ namespace TrashCleaner3D
         {
             if (!CanEarlyCheckout) return;
             if (CollectingCount > 0) { Money += CollectingPendingValue; CollectingCount = 0; CollectingPendingValue = 0; }
+            PayoutPendingLoot(player != null ? player.transform.position + Vector3.up * 1.1f : Vector3.zero);
             WasEvicted = false;
             WasEarlyCheckout = true;
             LastClearBonus = Mathf.RoundToInt(baseCleanReward * StageRewardMult * (OverallCleanPercent / 100f) * 0.85f);
@@ -1554,46 +1538,52 @@ namespace TrashCleaner3D
             UnlockCursor(true);
         }
 
-        /// <summary>[v2.2] 쓰레기를 줍다가 우연히 숨겨진 보물 / 의뢰인 분실물 발견!</summary>
+        /// <summary>[v2.5] 쓰레기를 줍다가 우연히 숨겨진 보물 / 의뢰인 분실물 발견!
+        ///  스테이지 전체 수량의 약 1/10 지점마다 한 번씩, 단계별 계획된 개수만큼만 나온다.
+        ///  (예전처럼 앞부분에 몰려 나오지 않게 진행도 기반으로 고르게 배치)</summary>
         private void TryRollPickupTreasure()
         {
             if (!CoreLoopConfig.EnableTreasureBranch) return;
             if (Phase != GamePhase.Phase1_TrashRemoval) return;
-            if (_pickupTreasuresFoundThisStage >= 4) return;
+
+            int planned = CurrentStage switch { 1 => 3, 2 => 4, 3 => 5, 4 => 6, 5 => 7, 6 => 8, 7 => 10, _ => 3 };
+            if (_pickupTreasuresFoundThisStage >= planned) return;
+
+            int stageTotal = trashSwarm != null ? Mathf.Max(100, trashSwarm.StageTotalItems) : 1400;
+            int step = Mathf.Max(45, stageTotal / planned);
+            int jitterSeed = (_pickupTreasuresFoundThisStage * 37) % 5;
+            int threshold = Mathf.RoundToInt(step * (0.80f + jitterSeed * 0.09f));
 
             _pickupTreasureRollCount++;
-            int stageTotal = trashSwarm != null ? Mathf.Max(100, trashSwarm.StageTotalItems) : 1400;
-            int interval = Mathf.Clamp(stageTotal / 8, 22, 420);
-            if (_pickupTreasureRollCount < interval) return;
-
-            // 간격 도달 시 12% 확률로 발견(너무 오래 안 나오면 1.6배 간격에서 확정 발견)
-            if (_pickupTreasureRollCount < Mathf.RoundToInt(interval * 1.6f) && Random.value > 0.12f) return;
+            if (_pickupTreasureRollCount < threshold) return;
 
             _pickupTreasureRollCount = 0;
             _pickupTreasuresFoundThisStage++;
 
-            bool spawnDesignated = !_designatedDroppedThisStage && (_pickupTreasuresFoundThisStage == 2 || OverallCleanPercent >= 42f);
+            bool spawnDesignated = !_designatedDroppedThisStage && _pickupTreasuresFoundThisStage >= 2;
             if (spawnDesignated) _designatedDroppedThisStage = true;
 
-            int baseVal = CurrentStage switch { 1 => 140, 2 => 450, 3 => 1400, 4 => 4200, 5 => 14000, 6 => 38000, 7 => 95000, _ => 140 };
+            int baseVal = CurrentStage switch { 1 => 180, 2 => 700, 3 => 2600, 4 => 10000, 5 => 40000, 6 => 140000, 7 => 900000, _ => 180 };
             string itemName;
             if (spawnDesignated)
             {
                 itemName = CurrentStage switch
                 {
                     1 => "의뢰인의 금반지",
-                    2 => "군번줄 은색 인식표",
-                    3 => "행운의 2달러 지폐",
-                    4 => "아이 돌반지",
+                    2 => "강아지 은색 인식표",
+                    3 => "개업 기념 2달러 지폐",
+                    4 => "아기 첫 돌 금반지",
                     5 => "회사 법인인감 도장",
-                    6 => "할아버지 회중시계",
-                    7 => "슈퍼카 스마트키",
+                    6 => "명품관 점장 손목시계",
+                    7 => "회장 부인 금목걸이",
                     _ => "의뢰인 분실물"
                 };
             }
             else
             {
-                string[] pool = { "숨겨진 비상금 봉투", "명품 손목시계", "순금 목걸이", "미개봉 무선이어폰", "백화점 상품권 다발", "고급 만년필", "미니 골드바" };
+                string[] pool = CurrentStage >= 7
+                    ? new[] { "회장 비상금 봉투", "금고 열쇠", "명품 다이아 시계", "순금 목걸이", "해외 명품 가방", "미개봉 만년필", "희귀 미술품" }
+                    : new[] { "숨겨진 비상금 봉투", "명품 손목시계", "순금 목걸이", "미개봉 무선이어폰", "백화점 상품권 다발", "고급 만년필", "미니 골드바" };
                 itemName = pool[Random.Range(0, pool.Length)];
             }
 
@@ -1605,117 +1595,41 @@ namespace TrashCleaner3D
                 isMentionedByClient = spawnDesignated,
                 baseSuspicionGain = spawnDesignated ? 100f : Random.Range(18f, 30f)
             };
-            OpenPickupTreasureDecision(dt);
+            RevealTreasureNear(dt, 11f);
         }
 
+        /// <summary>
+        /// [v2.5] 발견 즉시 화면을 멈추지 않는다 — 플레이어 눈 앞 바닥에 보물이 반짝이며 튀어나오고,
+        /// [R]/우클릭 홀드 = 주머니, [F] = 안전 반환, 10초 방치 = 자동 안전 반환.
+        /// </summary>
         public void OpenPickupTreasureDecision(DiscoveredTreasure tr)
         {
             if (tr == null) return;
-            ActiveTreasureTarget = null;
-            ActiveTreasure = tr;
-            ActiveTreasureWatchedByCctv = player != null && IsPlayerWatchedByCctv(player.transform.position);
-            TreasureDecisionLockTimer = 0.25f;
-            TreasurePopupOpenAge = 0f;
-            TreasureFlash01 = 1f;
-            if (sfx != null) sfx.PlayFanfare();
-            _phaseBeforeOverlay = (Phase == GamePhase.Phase1_TrashRemoval || Phase == GamePhase.Phase2_FloorMopping)
-                ? Phase : GamePhase.Phase1_TrashRemoval;
-            Phase = GamePhase.TreasureDecision;
-            UnlockCursor(true);
+            RevealTreasureNear(tr, 10f);
         }
 
-        /// <summary>[v2.1] 슈킹템/분실물 발견 시 화려한 대형 득템 팝업 오픈!</summary>
+        /// <summary>[v2.1] 박스 언박싱 연출용 — 이제 팝업 없이 바닥에 실제 보물로 등장한다.</summary>
         public void OpenTreasureDecision(TreasureTarget target)
         {
             if (target == null || target.State != TreasureState.HiddenInRoom) return;
-            ActiveTreasureTarget = target;
-            ActiveTreasureWatchedByCctv = IsPlayerWatchedByCctv(target.transform.position) ||
-                                          (player != null && IsPlayerWatchedByCctv(player.transform.position));
-            TreasureRarity rar = target.isDesignatedLostItem ? TreasureRarity.Legendary
-                : target.value >= 800 ? TreasureRarity.Rare : TreasureRarity.Common;
-            ActiveTreasure = new DiscoveredTreasure
-            {
-                itemName = target.itemName,
-                value = target.value,
-                rarity = rar,
-                isMentionedByClient = target.isDesignatedLostItem,
-                baseSuspicionGain = target.suspicionGain
-            };
-            TreasureDecisionLockTimer = 0.25f;
-            TreasurePopupOpenAge = 0f;
+            target.SetHighlighted(true);
             TreasureFlash01 = 1f;
-            SparkleBurst.Spawn(target.transform.position + Vector3.up * 0.28f, 30, 1.35f,
+            SparkleBurst.Spawn(target.transform.position + Vector3.up * 0.28f, 26, 1.35f,
                 target.isDesignatedLostItem ? new Color(0.35f, 0.92f, 1f) : new Color(1f, 0.90f, 0.32f));
             if (sfx != null) sfx.PlayFanfare();
-            _phaseBeforeOverlay = (Phase == GamePhase.Phase1_TrashRemoval || Phase == GamePhase.Phase2_FloorMopping)
-                ? Phase : GamePhase.Phase1_TrashRemoval;
-            Phase = GamePhase.TreasureDecision;
-            UnlockCursor(true);
+            ShowToast($"★ {target.itemName} 발견! [R] 주머니 · [F] 반환");
         }
 
+        /// <summary>구형 팝업 호환 API — 이제는 주머니/반환 중 하나로 바로 처리된다.</summary>
         public void ResolveActiveTreasure(bool steal)
         {
-            DiscoveredTreasure tr = ActiveTreasure;
             TreasureTarget t = ActiveTreasureTarget;
-            bool watched = ActiveTreasureWatchedByCctv;
             ActiveTreasure = null;
             ActiveTreasureTarget = null;
             ActiveTreasureWatchedByCctv = false;
-            Phase = _phaseBeforeOverlay;
-            UnlockCursor(false);
-
-            if (tr == null) return;
-            if (t != null && t.State == TreasureState.HiddenInRoom)
-            {
-                if (steal) t.MarkStolen();
-                else t.MarkReturned(null, 0);
-            }
-
-            if (!steal)
-            {
-                // [v2.2] 반환 시 돈 대신 비금전 메리트: 신뢰도 + 발각 위험 대폭 감소 + 흡입 속도 감사 버프 + 5성 확보!
-                if (tr.isMentionedByClient)
-                {
-                    FoundClientLostItem = true;
-                    TrustTokens += 2;
-                    SuspicionPercent = Mathf.Max(0f, SuspicionPercent - 25f);
-                    TrustBuffTimer = Mathf.Max(TrustBuffTimer, 35f);
-                    ShowToast("★ 분실물 반환! 신뢰도 +2 · 35초 흡입 +22% · 5성 확보");
-                }
-                else
-                {
-                    ReturnedCount++;
-                    TrustTokens += 1;
-                    SuspicionPercent = Mathf.Max(0f, SuspicionPercent - 15f);
-                    TrustBuffTimer = Mathf.Max(TrustBuffTimer, 20f);
-                    ShowToast("정직 반환! 신뢰도 +1 · 위험 -15% · 20초 흡입 +22%");
-                }
-            }
-            else
-            {
-                // [v2.2] 슈킹 시 고액 즉시 현금 + 발각 위험 상승!
-                int cash = Mathf.Max(80, Mathf.RoundToInt(tr.value * 1.35f));
-                Money += cash;
-                StolenCount++;
-                LastStolenValueTotal += cash;
-                LastStolenItemName = tr.itemName;
-                if (sfx != null) sfx.PlaySteal();
-
-                if (tr.isMentionedByClient)
-                {
-                    StoleDesignatedItem = true;
-                    SuspicionPercent = 100f;
-                    StealAlertFlash01 = 1f;
-                    ShowToast($"! 지정 분실물 슈킹 +${cash:N0} (발각 위험 100%)");
-                }
-                else
-                {
-                    float addSusp = tr.baseSuspicionGain * (watched ? 1.85f : 1f);
-                    SuspicionPercent = Mathf.Clamp(SuspicionPercent + addSusp, 0f, 98f);
-                    StealAlertFlash01 = watched ? 0.95f : 0.65f;
-                    ShowToast(watched ? $"! CCTV 목격 슈킹 +${cash:N0} (위험 +{addSusp:0}%)" : $"슈킹 +${cash:N0} (발각 위험 {SuspicionPercent:0}%)");
-                }
-            }
+            if (t == null) return;
+            if (steal) BagTreasure(t, CameraExposureAt(t.transform.position));
+            else ReturnTreasureSafely(t);
         }
 
         // ===== v1.9 정예 108노드 강화 트리 가격 & 해금 =====
@@ -1842,6 +1756,7 @@ namespace TrashCleaner3D
 
         public int CountAffordableCashUpgrades()
         {
+            if (IsMansionStage) return 0;   // [v2.5] 7단계는 스탯 트리 대신 설비/모듈 시스템만 쓴다
             string[] all = {
                 "hold1","rad1","broom","hold2","rad2","vacuum","hold3","fever",
                 "bin1","price1","cart","bin2","price2","damas","bin3","combo","truck1t",
@@ -1858,6 +1773,7 @@ namespace TrashCleaner3D
 
         public bool BuyNode(string id)
         {
+            if (IsMansionStage) return false;   // 7단계 저택에서는 스탯 +N% 구매 불가(설비/모듈 전용)
             if (!IsNodeUnlocked(id)) return false;
             int lv = GetNodeLevel(id), maxLv = GetNodeMaxLevel(id);
             if (lv >= maxLv) return false;
@@ -1984,6 +1900,7 @@ namespace TrashCleaner3D
         private void FinishRoomComplete()
         {
             if (CollectingCount > 0) { Money += CollectingPendingValue; CollectingCount = 0; CollectingPendingValue = 0; }
+            PayoutPendingLoot(player != null ? player.transform.position + Vector3.up * 1.1f : Vector3.zero);
             WasEvicted = false;
             WasEarlyCheckout = false;
             LastClearBonus = Mathf.RoundToInt(baseCleanReward * StageRewardMult);
@@ -2002,9 +1919,10 @@ namespace TrashCleaner3D
             WasCaughtStealing = StoleDesignatedItem || (StolenCount > 0 && Random.value * 100f < SuspicionPercent);
             if (WasCaughtStealing)
             {
-                LastConfiscatedValue = Mathf.Min(Money, Mathf.RoundToInt(LastStolenValueTotal * 1.30f) + (StoleDesignatedItem ? 150 : 0));
+                // [v2.5] 잃어도 '성장은 남기는' 안전한 도박: 이번 판 장물로 번 돈까지만 회수한다.
+                LastConfiscatedValue = Mathf.Min(Money, Mathf.RoundToInt(LastLootCashThisStage * 1.10f) + (StoleDesignatedItem ? 150 : 0));
                 Money = Mathf.Max(0, Money - LastConfiscatedValue);
-                LastStarRating = 1;
+                LastStarRating = StoleDesignatedItem ? 1 : 2;
                 LastReviewComment = StoleDesignatedItem
                     ? "\"부탁한 분실물을 챙겨가셨네요? CCTV에 다 찍혔습니다! 배상 청구합니다.\""
                     : "\"청소는 잘해주셨는데 집 귀중품이 사라졌네요. 바로 신고 및 배상 청구합니다.\"";
@@ -2063,10 +1981,16 @@ namespace TrashCleaner3D
         private void ResetRoomForRun()
         {
             ApplyStageContainerVisibility();
+            StageThemeBuilder.Apply(this, CurrentStage);
+            StagePropLayout.Apply(this, CurrentStage);
+            _propRoot = StagePropLayout.Root;
             CollectTargetsForCurrentStage();
+            _stageCctvs = FindObjectsByType<SecurityCameraController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             foreach (var p in _activeBigPiles) if (p != null) p.ResetForNewRun();
             foreach (var s in _activeStains) if (s != null) s.ResetForNewRun();
             StagePropLayout.ResetBoxTreasures();
+            ClearMansionRun();
+            if (IsMansionStage) SpawnMansionModulePickups();
             if (_stageCctvs != null) foreach (var c in _stageCctvs) if (c != null) c.ResetCamera();
             if (trashSwarm != null) trashSwarm.SpawnForStage(CurrentStage);
             if (truckTrashVisual != null) truckTrashVisual.ClearStackedVisuals();
@@ -2078,6 +2002,7 @@ namespace TrashCleaner3D
             ContinuousFever01 = 0f;
             StenchPercent = 0f;
             SuspicionPercent = 0f;
+            ClearPendingLootForNewRun();
             StolenCount = 0;
             ReturnedCount = 0;
             FoundClientLostItem = false;

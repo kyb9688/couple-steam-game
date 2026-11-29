@@ -180,67 +180,39 @@ namespace TrashCleaner3D
             new RoomZoneDef { name = "반지하 원룸", minX = -4.35f, maxX = 4.35f, minZ = -3.60f, maxZ = 3.55f, floorY = 0f, center = new Vector3(0f, 0f, 0f), countToSpawn = 1400 }
         };
 
-        // Stage 2: 택배 중독 오피스텔 (4,500개)
-        private static readonly RoomZoneDef[] Stage2Rooms =
-        {
-            new RoomZoneDef { name = "오피스텔 본실", minX = -1.95f, maxX =  1.95f, minZ = -3.20f, maxZ = 1.35f, floorY = 0f, center = new Vector3(0f, 0f, -0.95f), countToSpawn = 3500 },
-            new RoomZoneDef { name = "화장실",        minX = -1.90f, maxX = -0.75f, minZ =  1.85f, maxZ = 3.20f, floorY = 0f, center = new Vector3(-1.35f, 0f, 2.55f), countToSpawn = 350 },
-            new RoomZoneDef { name = "현관 복도",     minX =  0.25f, maxX =  1.90f, minZ =  1.50f, maxZ = 3.00f, floorY = 0f, center = new Vector3(1.10f, 0f, 2.25f), countToSpawn = 650 }
-        };
-
-        // Stage 3: 치킨집 주방 (12,000개)
-        private static readonly RoomZoneDef[] Stage3Rooms =
-        {
-            new RoomZoneDef { name = "치킨집 주방",  minX = -1.65f, maxX = 2.50f, minZ = -1.40f, maxZ = 1.05f, floorY = 0f, center = new Vector3(0.42f, 0f, -0.18f), countToSpawn = 9600 },
-            new RoomZoneDef { name = "홀·카운터 앞", minX =  0.55f, maxX = 2.50f, minZ =  1.05f, maxZ = 2.15f, floorY = 0f, center = new Vector3(1.45f, 0f, 1.55f),  countToSpawn = 2400 }
-        };
-
-        // Stage 4: 육아 전쟁 맞벌이 집 (26,000개)
-        private static readonly RoomZoneDef[] Stage4Rooms =
-        {
-            new RoomZoneDef { name = "거실·놀이매트", minX = -0.50f, maxX =  3.40f, minZ = -2.70f, maxZ = 2.25f, floorY = 0f, center = new Vector3(1.45f, 0f, -0.20f), countToSpawn = 18500 },
-            new RoomZoneDef { name = "안방",          minX = -3.40f, maxX = -0.80f, minZ = -2.70f, maxZ = 0.35f, floorY = 0f, center = new Vector3(-2.10f, 0f, -1.18f), countToSpawn = 5500 },
-            new RoomZoneDef { name = "욕실",          minX = -3.40f, maxX = -1.85f, minZ =  1.20f, maxZ = 2.75f, floorY = 0f, center = new Vector3(-2.60f, 0f, 1.98f), countToSpawn = 2000 }
-        };
-
-        // Stage 5: 야근 지옥 스타트업 사무실 (48,000개)
-        private static readonly RoomZoneDef[] Stage5Rooms =
-        {
-            new RoomZoneDef { name = "오픈 오피스", minX = -1.15f, maxX =  4.00f, minZ = -3.30f, maxZ =  3.20f, floorY = 0f, center = new Vector3(1.42f, 0f, -0.02f), countToSpawn = 36000 },
-            new RoomZoneDef { name = "대표실",      minX = -4.05f, maxX = -1.50f, minZ = -3.30f, maxZ = -0.70f, floorY = 0f, center = new Vector3(-2.78f, 0f, -2.00f), countToSpawn = 7800 },
-            new RoomZoneDef { name = "탕비실",      minX = -4.05f, maxX = -2.45f, minZ =  0.80f, maxZ =  3.20f, floorY = 0f, center = new Vector3(-3.25f, 0f, 2.02f), countToSpawn = 4200 }
-        };
-
-        // Stage 6: 시골집 농막 (35,000개 · 초고밀도 + 최강 악취)
-        private static readonly RoomZoneDef[] Stage6Rooms =
-        {
-            new RoomZoneDef { name = "시골 농막", minX = -1.90f, maxX = 1.90f, minZ = -1.60f, maxZ = 1.55f, floorY = 0f, center = new Vector3(0f, 0f, 0f), countToSpawn = 35000 }
-        };
-
-        // Stage 7: 졸부 파티광 3층 복층 펜트하우스 (정확히 100,000개!)
-        private static readonly RoomZoneDef[] Stage7Rooms =
-        {
-            new RoomZoneDef { name = "1층 거실·바",   minX = -4.80f, maxX =  3.00f, minZ = -3.80f, maxZ = 3.80f, floorY = 0.00f, center = new Vector3(-0.90f, 0.00f, 0.00f), countToSpawn = 38000 },
-            new RoomZoneDef { name = "2층 파티홀",    minX = -2.70f, maxX =  2.30f, minZ = -3.80f, maxZ = 3.80f, floorY = 3.11f, center = new Vector3(-0.20f, 3.11f, 0.00f), countToSpawn = 22000 },
-            new RoomZoneDef { name = "2층 서쪽 랜딩", minX = -4.80f, maxX = -2.90f, minZ =  0.70f, maxZ = 3.90f, floorY = 3.11f, center = new Vector3(-3.85f, 3.11f, 2.30f), countToSpawn = 5000 },
-            new RoomZoneDef { name = "2층 욕실",      minX =  2.50f, maxX =  4.70f, minZ =  1.70f, maxZ = 3.80f, floorY = 3.11f, center = new Vector3(3.60f, 3.11f, 2.75f), countToSpawn = 3000 },
-            new RoomZoneDef { name = "3층 VIP홀",     minX = -1.70f, maxX =  2.70f, minZ = -3.80f, maxZ = 3.80f, floorY = 6.11f, center = new Vector3(0.50f, 6.11f, 0.00f), countToSpawn = 18000 },
-            new RoomZoneDef { name = "3층 금고방",    minX = -4.80f, maxX = -2.00f, minZ = -3.80f, maxZ = -1.10f, floorY = 6.11f, center = new Vector3(-3.40f, 6.11f, -2.45f), countToSpawn = 14000 }
-        };
+        // Stage 2~7의 방 구역은 StageLayoutSpec.cs 한 곳에서 정의한다.
+        // (테마 빌더가 세우는 내벽과 정확히 같은 좌표를 쓰기 위해 v2.5에서 통합)
 
         public static RoomZoneDef[] RoomsForStage(int stage) => GetRoomsForStage(stage);
 
-        private static RoomZoneDef[] GetRoomsForStage(int stage) => stage switch
+        private static readonly RoomZoneDef[][] _roomCache = new RoomZoneDef[8][];
+
+        /// <summary>
+        /// [v2.5] 방 구역은 StageLayoutSpec 한 곳에서만 정의한다(테마 빌더의 내벽과 좌표를 공유).
+        /// </summary>
+        private static RoomZoneDef[] GetRoomsForStage(int stage)
         {
-            1 => Stage1Rooms,
-            2 => Stage2Rooms,
-            3 => Stage3Rooms,
-            4 => Stage4Rooms,
-            5 => Stage5Rooms,
-            6 => Stage6Rooms,
-            7 => Stage7Rooms,
-            _ => Stage1Rooms
-        };
+            stage = Mathf.Clamp(stage, 1, 7);
+            if (_roomCache[stage] != null) return _roomCache[stage];
+
+            StageRoomSpec[] specs = StageLayoutSpec.RoomsFor(stage);
+            var defs = new RoomZoneDef[Mathf.Max(1, specs.Length)];
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var s = specs[i];
+                defs[i] = new RoomZoneDef
+                {
+                    name = s.name,
+                    minX = s.minX, maxX = s.maxX,
+                    minZ = s.minZ, maxZ = s.maxZ,
+                    floorY = s.floorY,
+                    center = new Vector3((s.minX + s.maxX) * 0.5f, s.floorY, (s.minZ + s.maxZ) * 0.5f),
+                    countToSpawn = Mathf.Max(1, s.count)
+                };
+            }
+            _roomCache[stage] = defs;
+            return defs;
+        }
 
         private static int FloorBandForY(float y) => Mathf.Clamp(Mathf.FloorToInt((y + 0.5f) / 2.8f), 0, 3);
         private static int PackCell(int cx, int cz, int band) => ((band & 7) << 22) | (((cx + 512) & 0x3FF) << 11) | ((cz + 512) & 0x3FF);
@@ -690,6 +662,21 @@ namespace TrashCleaner3D
 
             if (bucket.exposed.Count == 0 && bucket.buried.Count == 0)
                 _grid.Remove(key);
+
+            // [v2.5] 겉표면을 빨아들이면 매몰된 아래칸을 끌어올린다(집결 후에도 95% 완청이 막히지 않게!)
+            if (bucket.buried.Count > 0 && bucket.exposed.Count < ExposedMaxPerCell)
+            {
+                int promote = Mathf.Min(bucket.buried.Count, Mathf.Min(8, ExposedMaxPerCell - bucket.exposed.Count));
+                for (int k = bucket.buried.Count - 1; k >= 0 && promote > 0; k--)
+                {
+                    int u = bucket.buried[k];
+                    bucket.buried.RemoveAt(k);
+                    if (u < 0 || u >= _unitCount || _units[u].state != 0) continue;
+                    bucket.exposed.Add(u);
+                    AddToSector(u);
+                    promote--;
+                }
+            }
         }
 
         private void UpdateUnitMatrixInSector(int idx)
@@ -706,6 +693,150 @@ namespace TrashCleaner3D
             {
                 sec.chunks[t][cIdx][lIdx] = Matrix4x4.TRS(_units[idx].pos, _units[idx].rot, Vector3.one * _units[idx].curScale);
             }
+        }
+
+        // ===================== [v2.5] 대규모 쓰레기 집결(공조기 역류·벽 폭파) =====================
+        private readonly List<int> _relocateQueue = new List<int>(8192);
+        private int _relocateCursor;
+        private Vector3 _gatherCenter;
+        private float _gatherSpread = 2.4f;
+        private float _gatherStack = 1.1f;
+        private float _gatherY;
+
+        private void DetachStaticUnit(int idx)
+        {
+            RemoveFromSector(idx);
+            int key = _units[idx].gridKey;
+            if (_grid.TryGetValue(key, out CellBucket b))
+            {
+                if (!b.exposed.Remove(idx)) b.buried.Remove(idx);
+                if (b.exposed.Count == 0 && b.buried.Count == 0) _grid.Remove(key);
+            }
+        }
+
+        private void RelocateStaticUnit(int idx, Vector3 p)
+        {
+            DetachStaticUnit(idx);
+            _units[idx].pos = p;
+            int newKey = CellKeyForPos(p);
+            _units[idx].gridKey = newKey;
+            if (!_grid.TryGetValue(newKey, out CellBucket bkt)) { bkt = new CellBucket(); _grid[newKey] = bkt; }
+            bkt.exposed.Add(idx);
+            AddToSector(idx);
+        }
+
+        private Vector3 RandomGatherPoint(float yOffset01)
+        {
+            Vector2 off = Random.insideUnitCircle * _gatherSpread;
+            float y = _gatherY + 0.06f + Mathf.Abs(yOffset01) * _gatherStack;
+            return new Vector3(_gatherCenter.x + off.x, y, _gatherCenter.z + off.y);
+        }
+
+        /// <summary>
+        /// [v2.5] 7단계 설비: 저택 전역의 쓰레기를 한곳으로 끌어모은다.
+        ///  - animatedSample 개는 포물선을 그리며 실제로 날아가고(화면에 보이는 소수),
+        ///    나머지는 프레임당 예산(1600개)씩 순서대로 자리를 옴겨 성능을 지킨다.
+        /// </summary>
+        public int GatherTo(Vector3 target, float keepRadius, int animatedSample, float spreadRadius, float stackHeight)
+        {
+            if (_unitCount <= 0) return 0;
+            _gatherCenter = target;
+            _gatherSpread = Mathf.Max(0.8f, spreadRadius);
+            _gatherStack = Mathf.Max(0.2f, stackHeight);
+            _gatherY = target.y;
+            _relocateQueue.Clear();
+            _relocateCursor = 0;
+
+            float keepSq = Mathf.Max(0.1f, keepRadius) * Mathf.Max(0.1f, keepRadius);
+            int animated = 0, moved = 0;
+            for (int i = 0; i < _unitCount; i++)
+            {
+                if (_units[i].state != 0) continue;
+                Vector3 d = _units[i].pos - target;
+                d.y = 0f;
+                if (d.sqrMagnitude <= keepSq) continue;
+
+                if (animated < animatedSample && _activeIndices.Count < MaxDynamicFlyingVisuals)
+                {
+                    DetachStaticUnit(i);
+                    _units[i].state = 1;
+                    _units[i].timer = 0f;
+                    _units[i].startPos = _units[i].pos;
+                    _units[i].endPos = RandomGatherPoint(Random.Range(0.35f, 1f));
+                    if (!_units[i].inActiveList) { _units[i].inActiveList = true; _activeIndices.Add(i); }
+                    animated++;
+                }
+                else
+                {
+                    _relocateQueue.Add(i);
+                }
+                moved++;
+            }
+            return moved;
+        }
+
+        private void ProcessRelocateQueue(int budget)
+        {
+            if (_relocateQueue.Count == 0 || _relocateCursor >= _relocateQueue.Count) return;
+            int end = Mathf.Min(_relocateQueue.Count, _relocateCursor + Mathf.Max(1, budget));
+            for (int k = _relocateCursor; k < end; k++)
+            {
+                int idx = _relocateQueue[k];
+                if (idx < 0 || idx >= _unitCount) continue;
+                if (_units[idx].state != 0) continue;   // 그 사이 플레이어가 빨아들였으면 건드리지 않는다
+                RelocateStaticUnit(idx, RandomGatherPoint(Random.Range(0.0f, 1f)));
+            }
+            _relocateCursor = end;
+            if (_relocateCursor >= _relocateQueue.Count) _relocateQueue.Clear();
+        }
+
+        /// <summary>
+        /// [v2.5] 반중력 코어: 플레이어 주변을 광역으로 한 번에 빨아들이는 자동 수거 틱.
+        /// (수거통 용량을 넘지 않도록 호출 전에 공간을 계산해 넘긴다)
+        /// </summary>
+        public int AutoSweepToPlayer(Vector3 fromPos, float radius, Transform dest, int maxCount)
+        {
+            if (_unitCount <= 0 || maxCount <= 0 || dest == null) return 0;
+            float rSq = Mathf.Max(0.5f, radius) * Mathf.Max(0.5f, radius);
+            int picked = 0;
+            int band = FloorBandForY(fromPos.y);
+            int minCx = Mathf.FloorToInt(fromPos.x - radius), maxCx = Mathf.FloorToInt(fromPos.x + radius);
+            int minCz = Mathf.FloorToInt(fromPos.z - radius), maxCz = Mathf.FloorToInt(fromPos.z + radius);
+            Vector3 destPos = dest.position;
+
+            for (int cx = minCx; cx <= maxCx && picked < maxCount; cx++)
+            {
+                for (int cz = minCz; cz <= maxCz && picked < maxCount; cz++)
+                {
+                    if (!_grid.TryGetValue(PackCell(cx, cz, band), out CellBucket bucket)) continue;
+                    List<int> list = bucket.exposed;
+                    for (int b = list.Count - 1; b >= 0 && picked < maxCount; b--)
+                    {
+                        int i = list[b];
+                        if (_units[i].state != 0 || _units[i].hp > 0f) continue;
+                        Vector3 d = _units[i].pos - fromPos;
+                        d.y *= 0.35f;
+                        if (d.sqrMagnitude > rSq) continue;
+                        StartUnitSuck(i, 2, destPos, false);
+                        picked++;
+                    }
+                }
+            }
+            return picked;
+        }
+
+        /// <summary>지정 위치 주변 유닛 수(디버그/시뮬레이션 보고용).</summary>
+        public int CountIdleAround(Vector3 pos, float radius)
+        {
+            int c = 0;
+            float rSq = radius * radius;
+            for (int i = 0; i < _unitCount; i++)
+            {
+                if (_units[i].state != 0) continue;
+                Vector3 d = _units[i].pos - pos; d.y = 0f;
+                if (d.sqrMagnitude <= rSq) c++;
+            }
+            return c;
         }
 
         private void RebuildExposedShellsForGrid()
@@ -1713,6 +1844,7 @@ namespace TrashCleaner3D
 
             float dt = Time.deltaTime;
             float now = Time.time;
+            ProcessRelocateQueue(2000);
             Vector3 playerDest = _suckDestination != null ? _suckDestination.position : Vector3.zero;
             Vector3 botDest = _robotSuckDest != null ? _robotSuckDest.position : Vector3.zero;
 

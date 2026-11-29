@@ -31,12 +31,12 @@ namespace TrashCleaner3D
         private static readonly string[] StageLabels =
         {
             "1 원룸",
-            "2 오피스텔",
-            "3 치킨집",
-            "4 육아집",
-            "5 사무실",
-            "6 농막",
-            "7 3층펜트"
+            "2 아파트",
+            "3 대형식당",
+            "4 펜트",
+            "5 공장",
+            "6 백화점",
+            "7 대저택"
         };
 
         private static StageQuickTestSwitcher _instance;

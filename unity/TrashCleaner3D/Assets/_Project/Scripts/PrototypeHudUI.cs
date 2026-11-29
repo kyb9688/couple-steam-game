@@ -209,7 +209,11 @@ namespace TrashCleaner3D
                 DrawHud(w, h);
                 DrawTreasureDecisionModal(w, h);
             }
-            else if (manager.Phase == GamePhase.MindMapUpgrade) DrawUpgradeKioskTree(w, h, false);
+            else if (manager.Phase == GamePhase.MindMapUpgrade)
+            {
+                if (manager.IsMansionStage) DrawMansionWorkbench(w, h);
+                else DrawUpgradeKioskTree(w, h, false);
+            }
             else if (manager.Phase == GamePhase.SettingsMenu) DrawSettingsMenu(w, h);
             else if (manager.Phase == GamePhase.RoomCompleted) DrawPostRoundHub(w, h);
         }
@@ -322,6 +326,15 @@ namespace TrashCleaner3D
 
             int availUpgrades = manager.CountAffordableCashUpgrades();
             float leftNextY = topCard.yMax + 6f;
+            if (manager.IsMansionStage)
+            {
+                Rect mansionChip = new Rect(sideX, leftNextY, 118f, 24f);
+                DrawBorderedBox(mansionChip, new Color(0.14f, 0.11f, 0.05f, 0.88f), new Color(0.90f, 0.74f, 0.28f), 1);
+                GUI.color = new Color(1f, 0.90f, 0.50f);
+                GUI.Label(mansionChip, "[Tab] 저택 작업대", _nodeSubStyle);
+                GUI.color = Color.white;
+                leftNextY += 28f;
+            }
             if (availUpgrades > 0)
             {
                 float p = 0.55f + 0.45f * Mathf.Sin(Time.time * 4.5f);
@@ -392,6 +405,48 @@ namespace TrashCleaner3D
                 GUI.color = highSusp ? new Color(1f, 0.55f, 0.52f) : new Color(1f, 0.84f, 0.56f);
                 GUI.Label(suspR, $"발각 위험 {manager.SuspicionPercent:0}%", _nodeSubStyle);
                 GUI.color = Color.white;
+                topCenterY = suspR.yMax + 4f;
+            }
+
+            // ===== [v2.5] CCTV 스캔 리듬 — 빨간불(경계) ↔ 불 꺼짐(사각) 타이밍을 한눈에 =====
+            var threatCam = manager.ThreatCamera;
+            if (threatCam != null)
+            {
+                Rect camR = new Rect(barX + Mathf.Round((barW - 170f) * 0.5f), topCenterY, 170f, 24f);
+                bool alert = threatCam.IsAlertWindow;
+                DrawBorderedBox(camR, new Color(0.10f, 0.10f, 0.14f, 0.86f), alert ? new Color(0.96f, 0.26f, 0.22f) : new Color(0.30f, 0.60f, 0.42f), 1);
+
+                float trackW = camR.width - 70f;
+                Rect track = new Rect(camR.x + 8f, camR.y + 9f, trackW, 6f);
+                DrawRect(track, new Color(1f, 1f, 1f, 0.16f));
+                float alertPart = Mathf.Clamp(threatCam.alertPortion, 0.2f, 0.95f);
+                DrawRect(new Rect(track.x, track.y, track.width * alertPart, track.height), new Color(0.82f, 0.16f, 0.12f, 0.85f));
+                float marker = track.x + track.width * threatCam.ScanPhase01;
+                DrawRect(new Rect(marker - 1.5f, track.y - 3f, 3f, track.height + 6f), Color.white);
+
+                GUI.color = alert ? new Color(1f, 0.58f, 0.52f) : new Color(0.62f, 1f, 0.76f);
+                GUI.Label(new Rect(camR.x + trackW + 12f, camR.y + 4f, 60f, 18f), alert ? "● 감시중" : "○ 사각", _nodeSubStyle);
+                GUI.color = Color.white;
+                topCenterY = camR.yMax + 4f;
+            }
+
+            // ===== [v2.5] 주머니(미정산 장물) — 개수 · 예상 금액 · 배율 =====
+            if (manager.HasPocketLoot)
+            {
+                float pW = 214f;
+                Rect pR = new Rect(w - sideX - pW, topY + 32f, pW, 46f);
+                Color pBd = Color.Lerp(new Color(0.86f, 0.66f, 0.20f), new Color(1f, 0.92f, 0.44f), 0.5f + 0.5f * Mathf.Sin(Time.time * 4.2f));
+                DrawBorderedBox(pR, new Color(0.12f, 0.10f, 0.07f, 0.90f), pBd, manager.LootFlash01 > 0.01f ? 2 : 1);
+                GUI.color = new Color(1f, 0.90f, 0.45f);
+                GUI.Label(new Rect(pR.x + 10, pR.y + 3, 100, 20), $"주머니 {manager.PendingLootCount}개", _nodeSubStyle);
+                GUI.Label(new Rect(pR.x + 106, pR.y + 3, 100, 20), manager.LootMultiplierTag, _lightRight);
+                GUI.color = new Color(0.72f, 0.96f, 0.78f);
+                GUI.Label(new Rect(pR.x + 10, pR.y + 21, 194, 18), $"+{FormatCash(manager.PendingLootExpectedValue)} · 트럭에서 정산", _lightSmall);
+                GUI.color = Color.white;
+                // 다음 배율까지의 진행 바
+                Rect t2 = new Rect(pR.x + 10, pR.yMax - 5f, pR.width - 20f, 3f);
+                DrawRect(t2, new Color(1f, 1f, 1f, 0.14f));
+                DrawRect(new Rect(t2.x, t2.y, t2.width * manager.LootTierProgress01, t2.height), new Color(1f, 0.82f, 0.30f));
             }
 
             // ===== 3. 우상단: 의뢰 메모 [H] (기본 접힘 → 미니멀 칩) =====
@@ -425,6 +480,62 @@ namespace TrashCleaner3D
             // ===== 4. 하단 중앙: 미니멀 다크 수거통 게이지 + [1][2] 슬롯 =====
             DrawBottomBinAndVehicleBar(w, h, botSafe);
             DrawVehicleCompass(w, h, botSafe);
+
+            // ===== 5. [v2.5] 7단계 대저택 전용 설비/장비 스트립 =====
+            if (manager.IsMansionStage) DrawMansionStrip(w, h, sideX, topY);
+
+            // ===== 6. [v2.5] 장물 압수 배너 =====
+            if (manager.ConfiscateFlash01 > 0.01f)
+            {
+                float a = manager.ConfiscateFlash01;
+                Rect b = new Rect(w * 0.5f - 240f, h * 0.26f, 480f, 42f);
+                DrawBorderedBox(b, new Color(0.30f, 0.05f, 0.05f, 0.92f * a), new Color(1f, 0.35f, 0.30f, a), 2);
+                GUI.color = new Color(1f, 0.56f, 0.50f, a);
+                GUI.Label(b, manager.LastConfiscatedLootCount > 0
+                    ? $"! 장물 {manager.LastConfiscatedLootCount}개 압수 · 청소 돈과 스킬은 그대로"
+                    : "! 의심 100% · 잃은 장물 없음", _lightCenter);
+                GUI.color = Color.white;
+            }
+        }
+
+        /// <summary>[v2.5] 7단계: Z/X/N/V 설비 + 장착 장비를 화면 오른쪽에 컴팩트하게.</summary>
+        private void DrawMansionStrip(float w, float h, float sideX, float topY)
+        {
+            float pw = 232f;
+            float px = w - sideX - pw;
+            float py = topY + (manager.HasPocketLoot ? 84f : 32f);
+            float rowH = 20f;
+            Rect card = new Rect(px, py, pw, 12f + rowH * 4f + 10f + 18f + 14f);
+            DrawBorderedBox(card, new Color(0.09f, 0.08f, 0.07f, 0.86f), new Color(0.86f, 0.70f, 0.30f, 0.85f), 1);
+            GUI.color = new Color(1f, 0.90f, 0.55f);
+            GUI.Label(new Rect(card.x + 8, card.y + 2, pw - 16, 18), "저택 설비 [Z/X/N/V]", _nodeSubStyle);
+            GUI.color = Color.white;
+
+            for (int i = 0; i < 4; i++)
+            {
+                var f = (MansionFacility)i;
+                bool done = manager.IsFacilityDone(f);
+                int cost = manager.MansionFacilityCost(f);
+                bool afford = manager.Money >= cost;
+                float y = card.y + 20f + i * rowH;
+                GUI.color = done ? new Color(0.55f, 0.95f, 0.66f)
+                          : afford ? new Color(1f, 0.92f, 0.58f) : new Color(0.62f, 0.64f, 0.70f);
+                GUI.Label(new Rect(card.x + 8, y, 22, 18), GamePrototypeManager.MansionFacilityKeys[i], _nodeSubStyle);
+                GUI.Label(new Rect(card.x + 32, y, 118, 18), GamePrototypeManager.MansionFacilityNames[i], _lightSmall);
+                GUI.Label(new Rect(card.x + 150, y, pw - 156, 18), done ? "완료" : $"${cost / 1000000f:0.#}M", _lightRight);
+                GUI.color = Color.white;
+            }
+
+            float my = card.y + 20f + 4f * rowH + 2f;
+            GUI.color = new Color(0.92f, 0.96f, 1f);
+            GUI.Label(new Rect(card.x + 8, my, pw - 16, 18), "훔친 장비", _nodeSubStyle);
+            GUI.color = manager.HasTurboEngine ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
+            GUI.Label(new Rect(card.x + 8, my + 18, 100, 16), "터보 엔진", _lightSmall);
+            GUI.color = manager.HasBlackCard ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
+            GUI.Label(new Rect(card.x + 86, my + 18, 80, 16), manager.HasBlackCard ? "블랙카드 [B]" : "블랙카드", _lightSmall);
+            GUI.color = manager.HasAntiGravCore ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
+            GUI.Label(new Rect(card.x + 158, my + 18, 72, 16), "반중력", _lightSmall);
+            GUI.color = Color.white;
         }
 
         /// <summary>
@@ -579,10 +690,9 @@ namespace TrashCleaner3D
             {
                 var tr = controller.AimTreasure;
                 promptW = 470f;
-                promptW = 360f;
-                prompt = tr.isDesignatedLostItem
-                    ? $"★ [F / 클릭] 의뢰인 분실물 '{tr.itemName}' 확인!"
-                    : $"★ [F / 클릭] 숨겨진 보물 '{tr.itemName}' 확인!";
+                prompt = tr.IsSpecialModule
+                    ? $"★ {tr.itemName} · [R] 훔쳐 장착 · [F] 반환"
+                    : $"★ {tr.itemName} · [R] 주머니 {manager.LootMultiplierIfNext:0.00}× · [F] 반환";
             }
             else if (controller.AimCctv != null && manager.Phase == GamePhase.Phase2_FloorMopping)
             {
@@ -611,11 +721,11 @@ namespace TrashCleaner3D
             }
             else if (manager.Phase == GamePhase.Phase1_TrashRemoval && manager.Mode == GearMode.Orb && !controller.OrbCharging)
             {
-                prompt = "[LMB 꾹] 원기옥 모으기";
+                prompt = "[LMB 꾹] 사이클론 흡입";
             }
             else if (manager.Phase == GamePhase.Phase1_TrashRemoval && manager.Mode == GearMode.BlackHole && !controller.BlackHoleDeployed)
             {
-                prompt = $"[LMB 꾹] 블랙홀 ×{manager.BlackHoleCount} 전개";
+                prompt = "[LMB 꾹] 청소 드론 편대 전개";
             }
             else if (manager.IsBinFull)
             {
@@ -629,6 +739,15 @@ namespace TrashCleaner3D
                 GUI.color = new Color(0.22f, 0.17f, 0.12f);
                 GUI.Label(pr, prompt, _lightCenter);
                 GUI.color = Color.white;
+            }
+
+            // [v2.5] 우클릭 홀드 = 주머니: 채워지는 홀드 링
+            if (controller.AimTreasure != null && controller.TreasureHold01 > 0.01f)
+            {
+                float pw2 = 150f;
+                Rect hr = new Rect(cx - pw2 * 0.5f, cy + 62f, pw2, 10f);
+                DrawBorderedBox(hr, new Color(0.10f, 0.09f, 0.06f, 0.86f), new Color(1f, 0.86f, 0.32f), 1);
+                DrawRect(new Rect(hr.x + 1, hr.y + 1, (hr.width - 2) * controller.TreasureHold01, hr.height - 2), new Color(1f, 0.80f, 0.24f));
             }
 
             if (controller.KioskActive)
@@ -1814,6 +1933,93 @@ namespace TrashCleaner3D
             GUI.Label(new Rect(eBtn.x + 8, eBtn.y + 74, eBtn.width - 16, 22), isLost ? "주의! 발각 위험 100%" : $"발각 위험 +{addSusp:0}%", _nodeSubStyle);
             GUI.color = Color.white;
             if (!locked && GUI.Button(eBtn, GUIContent.none, GUIStyle.none)) manager.ResolveActiveTreasure(true);
+        }
+
+        /// <summary>
+        /// [v2.5] 7단계 전용 작업대 — 스탯 +N% 트리 대신 '저택 설비 4종'과 '훔친 장비 3종'만 보여 준다.
+        /// </summary>
+        private void DrawMansionWorkbench(float w, float h)
+        {
+            GUI.DrawTexture(new Rect(0, 0, w, h), _dimTex);
+
+            float pw = Mathf.Min(w - 40f, 760f);
+            float ph = Mathf.Min(h - 40f, 470f);
+            Rect panel = new Rect(Mathf.Round((w - pw) * 0.5f), Mathf.Round((h - ph) * 0.5f), pw, ph);
+            DrawBorderedBox(panel, new Color(0.095f, 0.085f, 0.072f, 0.985f), new Color(0.92f, 0.74f, 0.24f), 3);
+
+            GUI.color = new Color(1f, 0.90f, 0.52f);
+            GUI.Label(new Rect(panel.x + 20, panel.y + 12, panel.width - 220, 30), "재벌 회장 대저택 · 설비/장비 작업대", _kioskHeaderStyle);
+            GUI.color = new Color(0.86f, 0.88f, 0.92f);
+            GUI.Label(new Rect(panel.x + 20, panel.y + 42, panel.width - 40, 20), "청소 돈으로 저택을 부수고, 훔친 장비를 그 자리에서 장착한다  ·  [Tab] 닫기", _inkSmall);
+            GUI.color = Color.white;
+
+            Rect cash = new Rect(panel.xMax - 200, panel.y + 14, 180, 34);
+            DrawBorderedBox(cash, new Color(0.06f, 0.22f, 0.14f), new Color(0.98f, 0.845f, 0.35f), 2);
+            GUI.Label(new Rect(cash.x + 8, cash.y + 4, 164, 26), $"${manager.Money:N0}", _moneyBadgeStyle);
+
+            float rowY = panel.y + 74f;
+            float rowH = 66f;
+            for (int i = 0; i < 4; i++)
+            {
+                var f = (MansionFacility)i;
+                bool done = manager.IsFacilityDone(f);
+                int cost = manager.MansionFacilityCost(f);
+                bool afford = !done && manager.Money >= cost;
+
+                Rect row = new Rect(panel.x + 20, rowY + i * rowH, panel.width - 40, rowH - 8);
+                Color bd = done ? new Color(0.32f, 0.90f, 0.56f) : afford ? new Color(0.96f, 0.82f, 0.34f) : new Color(0.42f, 0.44f, 0.50f);
+                DrawBorderedBox(row, done ? new Color(0.08f, 0.18f, 0.12f, 0.95f) : new Color(0.12f, 0.12f, 0.16f, 0.95f), bd, afford ? 2 : 1);
+
+                Rect key = new Rect(row.x + 10, row.y + 10, 42, 34);
+                DrawBorderedBox(key, new Color(0.18f, 0.16f, 0.12f), bd, 1);
+                GUI.color = bd;
+                GUI.Label(key, GamePrototypeManager.MansionFacilityKeys[i], _lightCenter);
+                GUI.color = Color.white;
+
+                GUI.color = done ? new Color(0.60f, 0.96f, 0.70f) : new Color(0.98f, 0.94f, 0.86f);
+                GUI.Label(new Rect(row.x + 62, row.y + 8, 300, 22), GamePrototypeManager.MansionFacilityNames[i], _lightBold);
+                GUI.color = new Color(0.74f, 0.78f, 0.84f);
+                GUI.Label(new Rect(row.x + 62, row.y + 32, row.width - 250, 20), GamePrototypeManager.MansionFacilityDesc[i], _lightSmall);
+
+                GUI.color = done ? new Color(0.55f, 0.95f, 0.68f) : afford ? new Color(1f, 0.90f, 0.50f) : new Color(0.64f, 0.66f, 0.72f);
+                GUI.Label(new Rect(row.xMax - 172, row.y + 18, 160, 26), done ? "완료" : $"${cost:N0}", _lightRight);
+                GUI.color = Color.white;
+
+                if (!done && GUI.Button(row, GUIContent.none, GUIStyle.none)) manager.TryBuyFacility(f);
+            }
+
+            float my = rowY + 4f * rowH + 6f;
+            GUI.color = new Color(0.86f, 0.90f, 0.96f);
+            GUI.Label(new Rect(panel.x + 20, my, 200, 22), $"훔친 장비  {manager.MansionModuleCount}/3", _lightBold);
+            GUI.color = new Color(0.66f, 0.70f, 0.76f);
+            GUI.Label(new Rect(panel.x + 20, my + 24, panel.width - 40, 20),
+                "장비는 저택 곳곳에 숨어 있다 — 찾아서 [R]로 훔치면 그 자리에서 장착된다", _lightSmall);
+            GUI.color = Color.white;
+
+            string[] mnames = { "슈퍼카 터보 엔진", "회장 블랙카드", "반중력 코어" };
+            bool[] mowned = { manager.HasTurboEngine, manager.HasBlackCard || manager.BlackCardUsed, manager.HasAntiGravCore };
+            string[] mstate = { manager.HasTurboEngine ? "장착됨" : "미발견",
+                                manager.HasBlackCard ? "장착됨 · [B]" : manager.BlackCardUsed ? "사용함" : "미발견",
+                                manager.HasAntiGravCore ? "장착됨" : "미발견" };
+            float chipW = (panel.width - 40f - 20f) / 3f;
+            for (int i = 0; i < 3; i++)
+            {
+                Rect chip = new Rect(panel.x + 20 + i * (chipW + 10f), my + 50f, chipW, 48f);
+                DrawBorderedBox(chip, mowned[i] ? new Color(0.06f, 0.20f, 0.16f, 0.96f) : new Color(0.12f, 0.12f, 0.15f, 0.96f),
+                    mowned[i] ? new Color(0.34f, 0.96f, 0.76f) : new Color(0.40f, 0.42f, 0.48f), 1);
+                GUI.color = mowned[i] ? new Color(0.62f, 1f, 0.86f) : new Color(0.60f, 0.62f, 0.68f);
+                GUI.Label(new Rect(chip.x + 6, chip.y + 6, chip.width - 12, 20), mnames[i], _lightCenter);
+                GUI.Label(new Rect(chip.x + 6, chip.y + 25, chip.width - 12, 18), mstate[i], _nodeSubStyle);
+                GUI.color = Color.white;
+            }
+
+            GUI.color = new Color(0.70f, 0.74f, 0.80f);
+            GUI.Label(new Rect(panel.x + 20, panel.yMax - 26, panel.width - 180, 20),
+                manager.HasBlackCard ? $"[B] 블랙카드로 경비 매수 (${GamePrototypeManager.MansionBlackCardCost:N0} · CCTV 60초 무력화)" : "블랙카드를 훔치면 [B]로 경비를 매수할 수 있다", _lightSmall);
+            GUI.color = Color.white;
+
+            if (GUI.Button(new Rect(panel.xMax - 130, panel.yMax - 34, 110, 26), "닫기 [Tab]", _btnStyle))
+                manager.CloseUpgradeKiosk();
         }
 
         private void DrawSettingsMenu(float w, float h)

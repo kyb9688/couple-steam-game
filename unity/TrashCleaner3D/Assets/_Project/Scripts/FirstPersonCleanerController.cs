@@ -45,6 +45,12 @@ namespace TrashCleaner3D
         public bool ShowHelp { get; private set; }
         public float AimPileHp01 { get; private set; } = 1f;
 
+        // ===== [v2.5] 실시간 슈킹(주머니) 상태 =====
+        public bool TreasureInteract { get; private set; }
+        public float TreasureHold01 { get; private set; }
+        public const float TreasureHoldSeconds = 0.35f;
+        private float _treasureHoldTimer;
+
         private TreasureTarget _lastTreasure;
 
         /// <summary>트럭 정산 구역 안에 서 있는지 (HUD 프롬프트용)</summary>
@@ -520,13 +526,6 @@ namespace TrashCleaner3D
                 return;
             }
 
-            if (manager.Phase == GamePhase.TreasureDecision)
-            {
-                ClearHighlight();
-                HandleTreasureDecisionHotkeys();
-                return;
-            }
-
             if (WasAltPressed())
             {
                 if (manager.Phase == GamePhase.Phase1_TrashRemoval || manager.Phase == GamePhase.Phase2_FloorMopping)
@@ -534,6 +533,17 @@ namespace TrashCleaner3D
                     ToggleUiCursor();
                     return;
                 }
+            }
+
+            // [v2.5] 7단계 재벌 대저택 전용: Z/X/C/V = 설비 발동, B = 블랙카드(경비 매수)
+            if (manager.IsMansionStage &&
+                (manager.Phase == GamePhase.Phase1_TrashRemoval || manager.Phase == GamePhase.Phase2_FloorMopping))
+            {
+                if (WasKeyDown(KeyCode.Z)) { manager.TryBuyFacility(MansionFacility.WallDemolition); return; }
+                if (WasKeyDown(KeyCode.X)) { manager.TryBuyFacility(MansionFacility.AirReverse); return; }
+                if (WasKeyDown(KeyCode.N)) { manager.TryBuyFacility(MansionFacility.Sprinkler); return; }
+                if (WasKeyDown(KeyCode.V)) { manager.TryBuyFacility(MansionFacility.VaultOpen); return; }
+                if (WasKeyDown(KeyCode.B)) { manager.TryUseBlackCard(); return; }
             }
 
             if (manager.Phase != GamePhase.Phase1_TrashRemoval && manager.Phase != GamePhase.Phase2_FloorMopping)
@@ -651,17 +661,26 @@ namespace TrashCleaner3D
 
         private void HandleTreasureDecisionHotkeys()
         {
-            if (manager.TreasureDecisionLockTimer > 0f) return;
-            bool qDown = false, eDown = false;
+            // [v2.5] 팝업 단계가 사라져 호출되지 않는다(호환용으로만 남김).
+        }
+
+        private static bool WasKeyDown(KeyCode legacyKey)
+        {
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
-            if (kb != null) { qDown = kb.qKey.wasPressedThisFrame; eDown = kb.eKey.wasPressedThisFrame; }
+            if (kb == null) return false;
+            switch (legacyKey)
+            {
+                case KeyCode.Z: return kb.zKey.wasPressedThisFrame;
+                case KeyCode.X: return kb.xKey.wasPressedThisFrame;
+                case KeyCode.N: return kb.nKey.wasPressedThisFrame;
+                case KeyCode.V: return kb.vKey.wasPressedThisFrame;
+                case KeyCode.B: return kb.bKey.wasPressedThisFrame;
+                default: return false;
+            }
 #else
-            qDown = Input.GetKeyDown(KeyCode.Q);
-            eDown = Input.GetKeyDown(KeyCode.E);
+            return Input.GetKeyDown(legacyKey);
 #endif
-            if (qDown) manager.ResolveActiveTreasure(false);
-            else if (eDown) manager.ResolveActiveTreasure(true);
         }
 
         private static bool WasTabPressed()
@@ -959,6 +978,7 @@ namespace TrashCleaner3D
             AimDoor = null;
             AimTreasure = null;
             AimCctv = null;
+            TreasureInteract = false;
             NeedMouseShakeHint = false;
             AimProgress01 = -1f;
             _scrubMotionWeight = Mathf.MoveTowards(_scrubMotionWeight, 0f, 6f * Time.deltaTime);
@@ -971,7 +991,7 @@ namespace TrashCleaner3D
                 return;
             }
 
-            bool lmbHeld = false, lmbDown = false, rmbDown = false, fDown = false, rDown = false;
+            bool lmbHeld = false, lmbDown = false, rmbDown = false, rmbHeld = false, fDown = false, rDown = false;
 #if ENABLE_INPUT_SYSTEM
             var mouse = Mouse.current;
             var kb = Keyboard.current;
@@ -980,18 +1000,13 @@ namespace TrashCleaner3D
                 lmbHeld = mouse.leftButton.isPressed;
                 lmbDown = mouse.leftButton.wasPressedThisFrame;
                 rmbDown = mouse.rightButton.wasPressedThisFrame;
-            }
-            if (kb != null)
-            {
-                fDown = kb.fKey.wasPressedThisFrame;
-                rDown = kb.rKey.wasPressedThisFrame;
+                rmbHeld = mouse.rightButton.isPressed;
             }
 #else
             lmbHeld = Input.GetMouseButton(0);
             lmbDown = Input.GetMouseButtonDown(0);
             rmbDown = Input.GetMouseButtonDown(1);
-            fDown = Input.GetKeyDown(KeyCode.F);
-            rDown = Input.GetKeyDown(KeyCode.R);
+            rmbHeld = Input.GetMouseButton(1);
 #endif
 
             Ray aimRay = new Ray(cameraTransform.position, cameraTransform.forward);
@@ -1104,6 +1119,59 @@ namespace TrashCleaner3D
             SettlementZoneActive = manager.IsPlayerInTruckSettleZone(transform.position);
             SettlementReadyCount = manager.CollectingCount;
 
+            // 1) [F] 현관문 열기/닫기
+            if (hitDoor != null)
+            {
+                _lastDoor = hitDoor;
+                hitDoor.SetHighlighted(true);
+                AimDoor = hitDoor;
+                if (fDown) { hitDoor.ToggleDoor(manager.sfx); return; }
+            }
+
+            if (blockedByDoor) { ClearSwarmSelection(); return; }
+
+            // 1.5) [v2.5] 보물 = 화면 멈춤 없는 실시간 선택!
+            //   [R] 또는 우클릭 0.35초 홀드 = 주머니(미정산 장물) / [F] = 안전 반환 / 그냥 두면 10초 뒤 자동 반환
+            if (hitTreasure != null)
+            {
+                _lastTreasure = hitTreasure;
+                hitTreasure.SetHighlighted(true);
+                AimTreasure = hitTreasure;
+                TreasureInteract = true;
+
+                if (rmbHeld)
+                {
+                    _treasureHoldTimer += Time.deltaTime;
+                    TreasureHold01 = Mathf.Clamp01(_treasureHoldTimer / TreasureHoldSeconds);
+                }
+                else
+                {
+                    _treasureHoldTimer = 0f;
+                    TreasureHold01 = 0f;
+                }
+
+                if (fDown)
+                {
+                    _treasureHoldTimer = 0f;
+                    TreasureHold01 = 0f;
+                    manager.ReturnTreasureSafely(hitTreasure);
+                    return;
+                }
+                if (rDown || _treasureHoldTimer >= TreasureHoldSeconds)
+                {
+                    _treasureHoldTimer = 0f;
+                    TreasureHold01 = 0f;
+                    float exposure = manager.CameraExposureAt(hitTreasure.transform.position);
+                    manager.BagTreasure(hitTreasure, exposure);
+                    return;
+                }
+            }
+            else
+            {
+                _treasureHoldTimer = 0f;
+                TreasureHold01 = 0f;
+            }
+
             if (rmbDown)
             {
                 if (SettlementZoneActive && manager.CollectingCount > 0)
@@ -1123,31 +1191,6 @@ namespace TrashCleaner3D
                         : manager.VehicleHasPorchSettle ? "현관 앞 자동 정산"
                             : manager.VehicleHasYardSuction ? "마당 진입 시 자동 정산"
                                 : $"수거통 {manager.CollectingCount}개 · 차량에서 [RMB] 정산");
-                }
-            }
-
-            // 1) [F] 현관문 열기/닫기
-            if (hitDoor != null)
-            {
-                _lastDoor = hitDoor;
-                hitDoor.SetHighlighted(true);
-                AimDoor = hitDoor;
-                if (fDown) { hitDoor.ToggleDoor(manager.sfx); return; }
-            }
-
-            if (blockedByDoor) { ClearSwarmSelection(); return; }
-
-            // 1.5) [v2.1] 보물 / 의뢰인 분실물 발견 → [F]/[R] 또는 클릭 시 화려한 대형 득템 팝업 오픈!
-            if (hitTreasure != null)
-            {
-                _lastTreasure = hitTreasure;
-                hitTreasure.SetHighlighted(true);
-                AimTreasure = hitTreasure;
-                if (fDown || rDown || lmbDown)
-                {
-                    ClearSwarmSelection();
-                    manager.OpenTreasureDecision(hitTreasure);
-                    return;
                 }
             }
 
