@@ -229,6 +229,29 @@ namespace TrashCleaner3D
         public int GrabEvolutionTier => HasBlackHole ? 4 : HasOrbGun ? 3 : HasVacuum ? 2 : HasBroom ? 1 : 0;
         /// <summary>[v3.0] 다중 복제 그랩팩 러쉬 동시 소환 손 개수 (Tier2=2, Tier3=6, Tier4=8~10).</summary>
         public int CloneHandCount => HasBlackHole ? Mathf.Clamp(8 + BlackHoleCount, 8, 10) : HasOrbGun ? 6 : HasVacuum ? 2 : 0;
+
+        // ===== [v3.3] 그랩팩 3축 스킬 (패시브 / 확률 발동 / 액티브) & 황금 봉투 골드 피버 =====
+        public float GrabMagnetChance => Mathf.Clamp(V18Sum(V18Effect.GrabMagnet), 0f, 0.32f);
+        public float CompactCrushChance => Mathf.Clamp(V18Sum(V18Effect.CompactCrush), 0f, 0.32f);
+        public float RicochetGrabChance => Mathf.Clamp(V18Sum(V18Effect.RicochetGrab), 0f, 0.26f);
+        public float ArmorBreakerChance => Mathf.Clamp(V18Sum(V18Effect.ArmorBreaker), 0f, 0.38f);
+        public float StaticArcChance => Mathf.Clamp(V18Sum(V18Effect.StaticArc), 0f, 0.32f);
+        public bool OverheatActive { get; set; }
+        public float OverheatSpeedBonus => OverheatActive ? Mathf.Clamp(V18Sum(V18Effect.OverheatCombo), 0f, 0.24f) : 0f;
+        public float OverheatCritBonus => OverheatActive ? Mathf.Clamp(V18Sum(V18Effect.OverheatCombo) * 0.75f, 0f, 0.18f) : 0f;
+        public bool HasActiveMagnet => V18Sum(V18Effect.ActiveMagnet) > 0f;
+        public bool HasActiveCloneRush => V18Sum(V18Effect.ActiveCloneRush) > 0f;
+        public float GoldFeverTimer { get; private set; }
+        public void TriggerGoldFever(float seconds) { GoldFeverTimer = Mathf.Max(GoldFeverTimer, seconds); }
+
+        /// <summary>[v3.3] 압축 그립 발동 시 수거통 칸은 1칸만 쓰고, 압축된 추가 쓰레기 가치(+35%)만 정산금에 보태준다.</summary>
+        public void AddCompactCubeBonus(int extraItems)
+        {
+            if (extraItems <= 0) return;
+            int bonus = Mathf.Max(2, Mathf.RoundToInt(CurrentStageTrashBaseValue * extraItems * EffectiveTrashPriceMult * 1.35f));
+            if (GoldFeverTimer > 0f) bonus *= 3;
+            CollectingPendingValue += bonus;
+        }
         /// <summary>[v3.0] HUD 아이콘용 짧은 장비 표기(그랩팩 단일 진화).</summary>
         public string ToolBadge => HasBlackHole ? "★ 오버드라이브 · 드론"
             : HasOrbGun ? "★ 복제 그랩팩"
@@ -391,7 +414,7 @@ namespace TrashCleaner3D
                 if (HasBroom) baseDur *= 0.86f;
                 if (HasVacuum) baseDur *= 0.78f;
                 float workMult = Mathf.Max(0.45f, StenchWorkSpeedMult);
-                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed)) * MansionSuctionMult;
+                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus + OverheatSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed)) * MansionSuctionMult;
                 return Mathf.Clamp(baseDur * TrashCompression / totalSpd, 0.05f, 1.9f);
             }
         }
@@ -1045,6 +1068,7 @@ namespace TrashCleaner3D
             if (_porchSettleCooldown > 0f) _porchSettleCooldown -= dt;
             if (_remoteSettleCooldown > 0f) _remoteSettleCooldown -= dt;
             if (TrustBuffTimer > 0f) TrustBuffTimer = Mathf.Max(0f, TrustBuffTimer - dt);
+            if (GoldFeverTimer > 0f) GoldFeverTimer = Mathf.Max(0f, GoldFeverTimer - dt);
 
             // [v2.3] 쓰레기통/차량 투입 시 뚜껑 경첩 열림 → 스르륵 닫힘 애니메이션!
             if (_lidOpenTimer > 0f) _lidOpenTimer = Mathf.Max(0f, _lidOpenTimer - dt);
@@ -1193,6 +1217,7 @@ namespace TrashCleaner3D
             if (CollectingCount >= BinCapacity) return;
 
             int gainedVal = Mathf.Max(1, Mathf.RoundToInt(itemValue * EffectiveTrashPriceMult));
+            if (GoldFeverTimer > 0f) gainedVal *= 3;
             CollectingCount++;
             CollectingPendingValue += gainedVal;
 

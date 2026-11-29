@@ -620,6 +620,40 @@ namespace TrashCleaner3D
             DrawBorderedBox(slot2, glassBg, isMop ? new Color(0.32f, 0.78f, 0.98f) : new Color(1f, 1f, 1f, 0.14f), isMop ? 2 : 1);
             GUI.color = isMop ? new Color(0.45f, 0.88f, 1f) : new Color(0.60f, 0.65f, 0.72f);
             GUI.Label(slot2, "2", _lightCenter);
+
+            // [v3.3] 액티브 스킬 미니 슬롯 ([Q] 자력 오버로드 / [G] 천수관음 폭주) + 골드 피버 배지
+            float ax = bx + bw + 108f;
+            if (controller != null && manager.HasActiveMagnet)
+            {
+                bool active = controller.ActiveMagnetRemaining > 0f;
+                bool ready = controller.ActiveMagnetCooldown <= 0f;
+                Rect qRect = new Rect(ax, by, 48f, 40f);
+                Color qBd = active ? new Color(0.92f, 0.46f, 1f) : ready ? new Color(0.76f, 0.36f, 1f) : new Color(1f, 1f, 1f, 0.14f);
+                DrawBorderedBox(qRect, glassBg, qBd, (active || ready) ? 2 : 1);
+                GUI.color = active ? new Color(1f, 0.72f, 1f) : ready ? new Color(0.86f, 0.56f, 1f) : new Color(0.55f, 0.58f, 0.65f);
+                string qTxt = active ? $"{controller.ActiveMagnetRemaining:0.0}" : ready ? "Q" : $"{controller.ActiveMagnetCooldown:0}";
+                GUI.Label(qRect, qTxt, _lightCenter);
+                ax += 52f;
+            }
+            if (controller != null && manager.HasActiveCloneRush)
+            {
+                bool active = controller.ActiveCloneRemaining > 0f;
+                bool ready = controller.ActiveCloneCooldown <= 0f;
+                Rect gRect = new Rect(ax, by, 48f, 40f);
+                Color gBd = active ? new Color(1f, 0.88f, 0.28f) : ready ? new Color(0.98f, 0.78f, 0.24f) : new Color(1f, 1f, 1f, 0.14f);
+                DrawBorderedBox(gRect, glassBg, gBd, (active || ready) ? 2 : 1);
+                GUI.color = active ? new Color(1f, 0.94f, 0.48f) : ready ? new Color(1f, 0.86f, 0.38f) : new Color(0.55f, 0.58f, 0.65f);
+                string gTxt = active ? $"{controller.ActiveCloneRemaining:0.0}" : ready ? "G" : $"{controller.ActiveCloneCooldown:0}";
+                GUI.Label(gRect, gTxt, _lightCenter);
+                ax += 52f;
+            }
+            if (manager.GoldFeverTimer > 0f)
+            {
+                Rect gf = new Rect(bx - 84f, by, 76f, 40f);
+                DrawBorderedBox(gf, new Color(0.24f, 0.18f, 0.04f, 0.88f), new Color(1f, 0.86f, 0.22f), 2);
+                GUI.color = new Color(1f, 0.92f, 0.36f);
+                GUI.Label(gf, $"×3 {manager.GoldFeverTimer:0.0}s", _lightCenter);
+            }
             GUI.color = Color.white;
         }
 

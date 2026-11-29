@@ -6,15 +6,16 @@ namespace TrashCleaner3D
 {
     public enum CatalystKind
     {
-        Battery = 0, // 방전 배터리: 주변 2.8m 연쇄 감전 번개 증발
-        Magnet = 1,  // 폐자석: 주변 3.6m 쓰레기를 한 점으로 와르르 끌어모음
-        Spray = 2    // 부탄 스프레이: 광역 화염 폭발 + 큰 봉투/박스 데미지
+        ButaneTank = 0,  // 1) 부탄가스통: 광역 화염 폭발 + 주변 큰 박스/봉투 데미지
+        GoldBag = 1,     // 2) 황금 쓰레기봉투: 10초간 단가 ×3.0 골드 피버!
+        VoidCapsule = 2  // 4) 시공 진공 캡슐: 5초간 미니 소용돌이로 반경 5m 쓰레기 한 점 집중!
     }
 
     /// <summary>
-    /// [v3.0] 촉매 쓰레기 3종 시스템 (Feeding A Black Hole '전기 소행성' 영감).
-    /// 쓰레기 더미 속에 발광하는 배터리·폐자석·부탄 스프레이를 배치해,
-    /// 유저가 "저거부터 노려서 한 방에 터뜨리자!" 하고 눈이 돌아가는 능동적 타겟팅 재미를 만든다.
+    /// [v3.3] 필드 특수 아이템 3종 (내 무기 강화와 역할 완전 분리!):
+    /// 1) 부탄가스통 (광역 폭발 + 박스 파쇄)
+    /// 2) 황금 쓰레기봉투 (10초 골드 단가 ×3 피버)
+    /// 3) 시공 진공 캡슐 (5초 미니 소용돌이 5m 끌어모음)
     /// </summary>
     public class CatalystTrashSystem : MonoBehaviour
     {
@@ -27,6 +28,14 @@ namespace TrashCleaner3D
             public Vector3 basePos;
             public float phase;
             public bool detonated;
+        }
+
+        private class VortexZone
+        {
+            public GameObject ringGo;
+            public Vector3 pos;
+            public float remain;
+            public float pullTick;
         }
 
         private class BoltFx
@@ -43,6 +52,7 @@ namespace TrashCleaner3D
         private GamePrototypeManager _manager;
         private GrabPackFxController _fx;
         private readonly List<CatalystNode> _nodes = new List<CatalystNode>(24);
+        private readonly List<VortexZone> _vortices = new List<VortexZone>(6);
         private readonly List<Vector3> _sampleBuf = new List<Vector3>(32);
         private readonly List<Vector3> _burstBuf = new List<Vector3>(32);
         private BoltFx[] _bolts;
@@ -53,9 +63,9 @@ namespace TrashCleaner3D
 
         private Mesh _ringMesh;
         private Material _unlitAdd;
-        private Material _batteryMat;
-        private Material _magnetMat;
-        private Material _sprayMat;
+        private Material _butaneMat;
+        private Material _goldMat;
+        private Material _voidMat;
         private Material _metalMat;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -77,10 +87,10 @@ namespace TrashCleaner3D
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
 
-            _batteryMat = MakeLit(lit, new Color(0.16f, 0.88f, 1.0f), new Color(0.20f, 0.92f, 1.0f) * 1.4f);
-            _magnetMat = MakeLit(lit, new Color(0.76f, 0.28f, 1.0f), new Color(0.82f, 0.34f, 1.0f) * 1.4f);
-            _sprayMat = MakeLit(lit, new Color(1.0f, 0.34f, 0.14f), new Color(1.0f, 0.42f, 0.14f) * 1.5f);
-            _metalMat = MakeLit(lit, new Color(0.85f, 0.88f, 0.92f), Color.black);
+            _butaneMat = MakeLit(lit, new Color(1.0f, 0.30f, 0.12f), new Color(1.0f, 0.42f, 0.14f) * 1.5f);
+            _goldMat = MakeLit(lit, new Color(1.0f, 0.84f, 0.16f), new Color(1.0f, 0.88f, 0.24f) * 1.6f);
+            _voidMat = MakeLit(lit, new Color(0.62f, 0.24f, 1.0f), new Color(0.76f, 0.36f, 1.0f) * 1.5f);
+            _metalMat = MakeLit(lit, new Color(0.86f, 0.88f, 0.92f), Color.black);
 
             _unlitAdd = new Material(unlit);
             if (_unlitAdd.HasProperty("_Surface")) _unlitAdd.SetFloat("_Surface", 1f);
@@ -92,8 +102,7 @@ namespace TrashCleaner3D
 
             _ringMesh = BuildRingMesh(24, 0.72f, 1.0f);
 
-            // 연쇄 번개 볼트 풀 (최대 36개 빔)
-            _bolts = new BoltFx[36];
+            _bolts = new BoltFx[44];
             for (int i = 0; i < _bolts.Length; i++)
             {
                 GameObject bgo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -121,7 +130,7 @@ namespace TrashCleaner3D
             Material m = new Material(sh);
             if (m.HasProperty(BaseColorId)) m.SetColor(BaseColorId, baseCol);
             m.color = baseCol;
-            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.65f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.68f);
             if (emitCol.maxColorComponent > 0.01f && m.HasProperty("_EmissionColor"))
             {
                 m.SetColor("_EmissionColor", emitCol);
@@ -152,15 +161,14 @@ namespace TrashCleaner3D
             return m;
         }
 
-        public void SetFx(GrabPackFxController fx) => _fx = fx;
-
         private void ClearNodes()
         {
             for (int i = 0; i < _nodes.Count; i++)
-            {
                 if (_nodes[i].root != null) Destroy(_nodes[i].root);
-            }
             _nodes.Clear();
+            for (int i = 0; i < _vortices.Count; i++)
+                if (_vortices[i].ringGo != null) Destroy(_vortices[i].ringGo);
+            _vortices.Clear();
         }
 
         private void SpawnForCurrentStage()
@@ -169,12 +177,12 @@ namespace TrashCleaner3D
             if (_manager == null || _manager.trashSwarm == null) return;
 
             int stage = Mathf.Clamp(_manager.CurrentStage, 1, 7);
-            int batteryCount = stage == 1 ? 5 : stage == 2 ? 10 : 8;
-            int magnetCount = stage >= 3 ? 6 : 0;
-            int sprayCount = stage >= 4 ? 6 : 0;
-            int total = batteryCount + magnetCount + sprayCount;
+            int butaneCount = stage == 1 ? 4 : 8;
+            int goldCount = stage == 1 ? 2 : 6;
+            int voidCount = stage >= 3 ? 6 : (stage == 2 ? 2 : 0);
+            int total = butaneCount + goldCount + voidCount;
 
-            int sampled = _manager.trashSwarm.SampleExposedTrashPositions(total, 1.35f, _sampleBuf);
+            int sampled = _manager.trashSwarm.SampleExposedTrashPositions(total, 1.45f, _sampleBuf);
             if (sampled <= 0)
             {
                 _waitingSpawn = true;
@@ -186,16 +194,16 @@ namespace TrashCleaner3D
 
             for (int i = 0; i < sampled; i++)
             {
-                CatalystKind kind = i < batteryCount ? CatalystKind.Battery
-                    : i < batteryCount + magnetCount ? CatalystKind.Magnet
-                    : CatalystKind.Spray;
+                CatalystKind kind = i < butaneCount ? CatalystKind.ButaneTank
+                    : i < butaneCount + goldCount ? CatalystKind.GoldBag
+                    : CatalystKind.VoidCapsule;
                 BuildCatalystNode(kind, _sampleBuf[i] + Vector3.up * 0.16f);
             }
         }
 
         private void BuildCatalystNode(CatalystKind kind, Vector3 pos)
         {
-            GameObject root = new GameObject($"Catalyst_{kind}");
+            GameObject root = new GameObject($"FieldItem_{kind}");
             root.transform.SetParent(transform, false);
             root.transform.position = pos;
 
@@ -203,36 +211,36 @@ namespace TrashCleaner3D
             vis.transform.SetParent(root.transform, false);
 
             Color haloCol;
-            if (kind == CatalystKind.Battery)
+            if (kind == CatalystKind.ButaneTank)
             {
-                haloCol = new Color(0.20f, 0.94f, 1.0f, 0.78f);
-                var body = MakePrim(PrimitiveType.Cylinder, vis.transform, _batteryMat, Vector3.zero, new Vector3(0.14f, 0.16f, 0.14f));
-                body.transform.localRotation = Quaternion.Euler(0f, 0f, 16f);
-                MakePrim(PrimitiveType.Cylinder, body.transform, _metalMat, new Vector3(0f, 1.08f, 0f), new Vector3(0.55f, 0.18f, 0.55f));
+                // 1) 부탄가스통 (빨강/주황 실린더 + 상단 밸브 노즐)
+                haloCol = new Color(1.0f, 0.40f, 0.14f, 0.82f);
+                var can = MakePrim(PrimitiveType.Cylinder, vis.transform, _butaneMat, Vector3.zero, new Vector3(0.15f, 0.20f, 0.15f));
+                can.transform.localRotation = Quaternion.Euler(10f, 0f, -12f);
+                MakePrim(PrimitiveType.Cylinder, can.transform, _metalMat, new Vector3(0f, 1.08f, 0f), new Vector3(0.50f, 0.22f, 0.50f));
             }
-            else if (kind == CatalystKind.Magnet)
+            else if (kind == CatalystKind.GoldBag)
             {
-                haloCol = new Color(0.82f, 0.34f, 1.0f, 0.78f);
-                // 말굽/코어 자석 실루엣
-                MakePrim(PrimitiveType.Cube, vis.transform, _magnetMat, new Vector3(0f, -0.05f, 0f), new Vector3(0.22f, 0.08f, 0.09f));
-                MakePrim(PrimitiveType.Cube, vis.transform, _magnetMat, new Vector3(-0.08f, 0.06f, 0f), new Vector3(0.07f, 0.18f, 0.09f));
-                MakePrim(PrimitiveType.Cube, vis.transform, _magnetMat, new Vector3(0.08f, 0.06f, 0f), new Vector3(0.07f, 0.18f, 0.09f));
-                MakePrim(PrimitiveType.Cube, vis.transform, _metalMat, new Vector3(-0.08f, 0.15f, 0f), new Vector3(0.075f, 0.05f, 0.095f));
-                MakePrim(PrimitiveType.Cube, vis.transform, _metalMat, new Vector3(0.08f, 0.15f, 0f), new Vector3(0.075f, 0.05f, 0.095f));
+                // 2) 황금 쓰레기봉투 (반짝이는 황금 뭉치 + 상단 매듭)
+                haloCol = new Color(1.0f, 0.86f, 0.20f, 0.88f);
+                MakePrim(PrimitiveType.Sphere, vis.transform, _goldMat, new Vector3(0f, -0.02f, 0f), new Vector3(0.28f, 0.24f, 0.28f));
+                MakePrim(PrimitiveType.Cylinder, vis.transform, _goldMat, new Vector3(0f, 0.13f, 0f), new Vector3(0.10f, 0.06f, 0.10f));
+                MakePrim(PrimitiveType.Sphere, vis.transform, _metalMat, new Vector3(0f, 0.10f, 0f), new Vector3(0.13f, 0.04f, 0.13f));
             }
             else
             {
-                haloCol = new Color(1.0f, 0.44f, 0.16f, 0.80f);
-                var can = MakePrim(PrimitiveType.Cylinder, vis.transform, _sprayMat, Vector3.zero, new Vector3(0.13f, 0.19f, 0.13f));
-                can.transform.localRotation = Quaternion.Euler(14f, 0f, -12f);
-                MakePrim(PrimitiveType.Sphere, can.transform, _metalMat, new Vector3(0f, 1.05f, 0f), new Vector3(0.70f, 0.45f, 0.70f));
+                // 4) 시공 진공 캡슐 (보라 코어 + 상하 금속 캡)
+                haloCol = new Color(0.76f, 0.34f, 1.0f, 0.86f);
+                var cap = MakePrim(PrimitiveType.Capsule, vis.transform, _voidMat, Vector3.zero, new Vector3(0.16f, 0.18f, 0.16f));
+                cap.transform.localRotation = Quaternion.Euler(24f, 0f, 18f);
+                MakePrim(PrimitiveType.Cylinder, cap.transform, _metalMat, new Vector3(0f, 0.72f, 0f), new Vector3(1.12f, 0.12f, 1.12f));
+                MakePrim(PrimitiveType.Cylinder, cap.transform, _metalMat, new Vector3(0f, -0.72f, 0f), new Vector3(1.12f, 0.12f, 1.12f));
             }
 
-            // 바닥 발광 링 (한눈에 촉매 위치 식별!)
             GameObject ring = new GameObject("HaloRing");
             ring.transform.SetParent(root.transform, false);
             ring.transform.localPosition = new Vector3(0f, -0.10f, 0f);
-            ring.transform.localScale = new Vector3(0.32f, 1f, 0.32f);
+            ring.transform.localScale = new Vector3(0.36f, 1f, 0.36f);
             ring.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
             var rr = ring.AddComponent<MeshRenderer>();
             rr.sharedMaterial = _unlitAdd;
@@ -268,7 +276,6 @@ namespace TrashCleaner3D
             return go;
         }
 
-        /// <summary>그랩팩 수거 지점 근처에 촉매가 있으면 즉시 기폭!</summary>
         public bool TryDetonateNear(Vector3 worldPos, float triggerRadius, Vector3 playerDest)
         {
             if (_manager == null || _manager.trashSwarm == null || _nodes.Count == 0) return false;
@@ -296,69 +303,79 @@ namespace TrashCleaner3D
             if (n.root != null) n.root.SetActive(false);
 
             Vector3 p = n.basePos;
-            float tierBonus = 1f + _manager.GrabEvolutionTier * 0.18f;
+            float tierBonus = 1f + _manager.GrabEvolutionTier * 0.16f;
 
-            if (n.kind == CatalystKind.Battery)
+            if (n.kind == CatalystKind.ButaneTank)
             {
-                // ⚡ 방전 배터리: 주변 2.8m 연쇄 감전 번개 증발!
-                _burstBuf.Clear();
-                int cap = Mathf.RoundToInt(18 * tierBonus);
-                int got = _manager.trashSwarm.CollectBurstAround(p, 2.8f, cap, playerDest, true, _burstBuf);
-
-                Color boltCol = new Color(0.28f, 0.96f, 1.0f, 0.95f);
-                for (int i = 0; i < _burstBuf.Count && i < 14; i++)
-                {
-                    SpawnLightningBolt(p + Vector3.up * 0.12f, _burstBuf[i] + Vector3.up * 0.08f, boltCol);
-                }
-                if (_fx != null) _fx.SpawnGrabBurst(p, true, 10, true, true);
-                if (_manager.sfx != null) _manager.sfx.PlayChime();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.45f, $"⚡ 감전 연쇄 +{got}!", boltCol, 1.15f);
-            }
-            else if (n.kind == CatalystKind.Magnet)
-            {
-                // 🧲 폐자석: 주변 3.6m 쓰레기를 한 점으로 와르르 끌어모음!
-                int moved = _manager.trashSwarm.MagnetPullAround(p, 3.6f, Mathf.RoundToInt(45 * tierBonus));
-                Color magCol = new Color(0.86f, 0.36f, 1.0f, 0.95f);
-                if (_fx != null) _fx.SpawnGrabBurst(p, false, 14, true, false);
-                if (_manager.sfx != null) _manager.sfx.PlayUpgrade();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.45f, $"🧲 자력 집중 ({moved})!", magCol, 1.10f);
-            }
-            else
-            {
-                // 💥 부탄 스프레이: 광역 화염 폭발 + 주변 큰 봉투/박스 광역 데미지!
+                // 💥 1) 부탄가스통: 광역 화염 폭발 + 주변 큰 박스/봉투 동시 격파!
                 _burstBuf.Clear();
                 int cap = Mathf.RoundToInt(24 * tierBonus);
-                int got = _manager.trashSwarm.CollectBurstAround(p, 2.6f, cap, playerDest, true, _burstBuf);
+                int got = _manager.trashSwarm.CollectBurstAround(p, 2.8f, cap, playerDest, true, _burstBuf);
 
-                // 근처 큰 쓰레기 봉투/박스 광역 데미지
                 var piles = FindObjectsByType<CleanableTarget>(FindObjectsSortMode.None);
                 for (int i = 0; i < piles.Length; i++)
                 {
                     var ct = piles[i];
                     if (ct == null || ct.IsCleaned || ct.kind != CleanableKind.TrashPile) continue;
-                    if ((ct.transform.position - p).sqrMagnitude <= 3.2f * 3.2f)
+                    if ((ct.transform.position - p).sqrMagnitude <= 3.5f * 3.5f)
                     {
-                        if (ct.ApplyCleanDamage(45f * tierBonus, null))
+                        if (ct.ApplyCleanDamage(55f * tierBonus, null))
                             _manager.OnBigPileBurst(ct);
                     }
                 }
 
-                Color fireCol = new Color(1.0f, 0.48f, 0.16f, 0.96f);
-                for (int i = 0; i < _burstBuf.Count && i < 10; i++)
-                {
-                    SpawnLightningBolt(p + Vector3.up * 0.10f, _burstBuf[i] + Vector3.up * 0.08f, fireCol);
-                }
+                Color fireCol = new Color(1.0f, 0.45f, 0.14f, 0.96f);
+                for (int i = 0; i < _burstBuf.Count && i < 12; i++)
+                    SpawnQuickBolt(p + Vector3.up * 0.12f, _burstBuf[i] + Vector3.up * 0.08f, fireCol);
                 if (_fx != null) _fx.SpawnGrabBurst(p, false, 15, true, true);
                 if (_manager.sfx != null) _manager.sfx.PlayBigBurst();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.45f, $"💥 스프레이 폭발 +{got}!", fireCol, 1.20f);
+                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, $"💥 부탄 폭발 +{got}!", fireCol, 1.25f);
+            }
+            else if (n.kind == CatalystKind.GoldBag)
+            {
+                // ✨ 2) 황금 쓰레기봉투: 10초간 모든 쓰레기 단가 ×3.0 골드 피버!
+                _manager.TriggerGoldFever(10f);
+                Color goldCol = new Color(1.0f, 0.88f, 0.22f, 0.96f);
+                if (_fx != null) _fx.SpawnGrabBurst(p, true, 10, true, true);
+                if (_manager.sfx != null) _manager.sfx.PlayFanfare();
+                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, "✨ 골드 피버 10초 (×3)!", goldCol, 1.35f);
+            }
+            else
+            {
+                // 🌀 4) 시공 진공 캡슐: 5초간 미니 소용돌이 생성 → 반경 5m 쓰레기 한 점 집중!
+                SpawnVortexZone(p, 5.0f);
+                Color voidCol = new Color(0.76f, 0.36f, 1.0f, 0.96f);
+                if (_fx != null) _fx.SpawnGrabBurst(p, false, 14, true, false);
+                if (_manager.sfx != null) _manager.sfx.PlayUpgrade();
+                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, "🌀 시공 소용돌이 5초!", voidCol, 1.25f);
             }
         }
 
-        private void SpawnLightningBolt(Vector3 from, Vector3 to, Color col)
+        public void SpawnVortexZone(Vector3 pos, float duration)
+        {
+            GameObject rgo = new GameObject("VoidVortexRing");
+            rgo.transform.SetParent(transform, false);
+            rgo.transform.position = pos + Vector3.up * 0.08f;
+            rgo.transform.localScale = new Vector3(1.4f, 1f, 1.4f);
+            rgo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            var rr = rgo.AddComponent<MeshRenderer>();
+            rr.sharedMaterial = _unlitAdd;
+            rr.shadowCastingMode = ShadowCastingMode.Off;
+            rr.receiveShadows = false;
+            var mpb = new MaterialPropertyBlock();
+            Color c = new Color(0.74f, 0.32f, 1.0f, 0.80f);
+            mpb.SetColor(BaseColorId, c);
+            mpb.SetColor(ColorId, c);
+            rr.SetPropertyBlock(mpb);
+
+            _vortices.Add(new VortexZone { ringGo = rgo, pos = pos, remain = duration, pullTick = 0f });
+        }
+
+        /// <summary>그랩팩 확률 스킬(정전기 스파크 / 반사 그랩 등)에서도 공용으로 호출하는 지그재그 번개 빔.</summary>
+        public void SpawnQuickBolt(Vector3 from, Vector3 to, Color col)
         {
             if (_bolts == null) return;
-            // 중간 꺾임 지점을 둬 2단 지그재그 번개 느낌 연출
-            Vector3 mid = (from + to) * 0.5f + new Vector3(Random.Range(-0.18f, 0.18f), Random.Range(0.08f, 0.28f), Random.Range(-0.18f, 0.18f));
+            Vector3 mid = (from + to) * 0.5f + new Vector3(Random.Range(-0.16f, 0.16f), Random.Range(0.08f, 0.24f), Random.Range(-0.16f, 0.16f));
             SpawnBoltSegment(from, mid, col);
             SpawnBoltSegment(mid, to, col);
         }
@@ -389,13 +406,14 @@ namespace TrashCleaner3D
         private void Update()
         {
             if (_manager == null) return;
+            float dt = Time.deltaTime;
 
             int curStage = Mathf.Clamp(_manager.CurrentStage, 1, 7);
             if (_manager.Phase == GamePhase.Phase1_TrashRemoval)
             {
                 if (_spawnedStage != curStage || _waitingSpawn)
                 {
-                    _retryTimer -= Time.deltaTime;
+                    _retryTimer -= dt;
                     if (_retryTimer <= 0f)
                     {
                         _retryTimer = 0.5f;
@@ -412,17 +430,41 @@ namespace TrashCleaner3D
                 if (n.detonated || n.visual == null) continue;
                 float bob = Mathf.Sin(now * 3.4f + n.phase) * 0.055f;
                 n.visual.localPosition = new Vector3(0f, bob, 0f);
-                n.visual.Rotate(0f, 85f * Time.deltaTime, 0f, Space.World);
+                n.visual.Rotate(0f, 85f * dt, 0f, Space.World);
                 if (n.haloRing != null)
                 {
-                    float sc = 0.28f + 0.07f * Mathf.Sin(now * 5.2f + n.phase);
+                    float sc = 0.30f + 0.08f * Mathf.Sin(now * 5.2f + n.phase);
                     n.haloRing.localScale = new Vector3(sc, 1f, sc);
+                }
+            }
+
+            // 시공 소용돌이(Vortex) 업데이트 — 5초 동안 반경 5m 쓰레기를 한 점으로 와르르 끌어모음!
+            for (int i = _vortices.Count - 1; i >= 0; i--)
+            {
+                VortexZone v = _vortices[i];
+                v.remain -= dt;
+                if (v.remain <= 0f)
+                {
+                    if (v.ringGo != null) Destroy(v.ringGo);
+                    _vortices.RemoveAt(i);
+                    continue;
+                }
+                if (v.ringGo != null)
+                {
+                    v.ringGo.transform.Rotate(0f, 220f * dt, 0f, Space.World);
+                    float pulse = 1.2f + 0.5f * Mathf.Sin(now * 8f);
+                    v.ringGo.transform.localScale = new Vector3(pulse, 1f, pulse);
+                }
+                v.pullTick -= dt;
+                if (v.pullTick <= 0f && _manager.trashSwarm != null)
+                {
+                    v.pullTick = 0.45f;
+                    _manager.trashSwarm.MagnetPullAround(v.pos, 5.0f, 22);
                 }
             }
 
             if (_bolts != null)
             {
-                float dt = Time.deltaTime;
                 for (int i = 0; i < _bolts.Length; i++)
                 {
                     BoltFx b = _bolts[i];

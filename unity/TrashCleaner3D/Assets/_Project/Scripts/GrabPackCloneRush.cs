@@ -30,7 +30,7 @@ namespace TrashCleaner3D
             public Color color;
         }
 
-        private const int MaxClones = 10;
+        private const int MaxClones = 12;
         private CloneSlot[] _slots;
         private Material _holoMat;
         private Material _wireMat;
@@ -164,21 +164,23 @@ namespace TrashCleaner3D
             Vector3 aimPoint,
             Vector3 playerDest,
             bool isHolding,
-            float dt)
+            float dt,
+            bool activeOverdrive = false)
         {
             if (_slots == null || manager == null || manager.trashSwarm == null) return;
 
-            int desired = manager.CloneHandCount;
-            bool canSpawn = isHolding && desired > 0 && (!manager.IsBinFull || manager.HasWhiteHole);
+            int desired = activeOverdrive ? MaxClones : manager.CloneHandCount;
+            bool canSpawn = (isHolding || activeOverdrive) && desired > 0 && (!manager.IsBinFull || manager.HasWhiteHole);
 
             if (canSpawn)
             {
-                float spawnInterval = Mathf.Clamp(0.42f / Mathf.Max(1, desired) * Mathf.Clamp(manager.EffectiveHoldDuration * 2.2f, 0.45f, 1.35f), 0.045f, 0.24f);
+                float speedMult = activeOverdrive ? 0.48f : 1f;
+                float spawnInterval = Mathf.Clamp(0.42f / Mathf.Max(1, desired) * Mathf.Clamp(manager.EffectiveHoldDuration * 2.2f, 0.45f, 1.35f) * speedMult, 0.032f, 0.24f);
                 _spawnAccum += dt;
                 if (_spawnAccum >= spawnInterval)
                 {
                     _spawnAccum = 0f;
-                    TrySpawnClone(manager, aimPoint, desired);
+                    TrySpawnClone(manager, aimPoint, desired, activeOverdrive);
                 }
             }
             else
@@ -280,7 +282,7 @@ namespace TrashCleaner3D
             }
         }
 
-        private void TrySpawnClone(GamePrototypeManager manager, Vector3 aimPoint, int desiredMax)
+        private void TrySpawnClone(GamePrototypeManager manager, Vector3 aimPoint, int desiredMax, bool activeOverdrive = false)
         {
             int activeCount = 0;
             CloneSlot free = null;
@@ -291,7 +293,7 @@ namespace TrashCleaner3D
             }
             if (free == null || activeCount >= Mathf.Min(desiredMax, MaxClones)) return;
 
-            float spread = Mathf.Clamp(manager.SweepRadius * 1.15f, 0.75f, 2.20f);
+            float spread = Mathf.Clamp(manager.SweepRadius * (activeOverdrive ? 1.55f : 1.15f), 0.75f, 2.80f);
             float ang = Random.Range(0f, Mathf.PI * 2f);
             float rad = Random.Range(0.28f, spread);
             Vector3 targetPos = aimPoint + new Vector3(Mathf.Cos(ang) * rad, 0.04f, Mathf.Sin(ang) * rad);
@@ -302,13 +304,13 @@ namespace TrashCleaner3D
 
             free.active = true;
             free.age = 0f;
-            free.duration = Mathf.Clamp(0.46f - manager.GrabEvolutionTier * 0.045f, 0.28f, 0.44f);
+            float baseDur = Mathf.Clamp(0.46f - manager.GrabEvolutionTier * 0.045f, 0.28f, 0.44f);
+            free.duration = activeOverdrive ? baseDur * 0.62f : baseDur;
             free.portalPos = portalPos;
             free.targetPos = targetPos;
             free.grabbed = false;
 
-            // 티어별 네온 색상 (Tier2 시안, Tier3 홀로그램 블루/퍼플, Tier4 오버드라이브 골드/마젠타)
-            int tier = manager.GrabEvolutionTier;
+            int tier = activeOverdrive ? 4 : manager.GrabEvolutionTier;
             if (tier >= 4)
                 free.color = (Random.value > 0.45f) ? new Color(1.0f, 0.84f, 0.24f, 0.78f) : new Color(1.0f, 0.36f, 0.86f, 0.76f);
             else if (tier >= 3)

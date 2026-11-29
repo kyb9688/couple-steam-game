@@ -100,7 +100,7 @@ namespace TrashCleaner3D
         private bool _grabWasHolding;
         private float _grabShakeCooldown;
 
-        // ===== [v2.7~v3.0] 맨손 그랩팩 전용 이펙트·콤보·런처 반동 + 복제손 러쉬 + 촉매 시스템 =====
+        // ===== [v2.7~v3.3] 맨손 그랩팩 전용 이펙트·콤보·런처 반동 + 복제손 러쉬 + 촉매 + 3축 스킬 =====
         private GrabPackFxController _grabFx;
         private GrabPackCloneRush _cloneRush;
         private CatalystTrashSystem _catalysts;
@@ -114,6 +114,20 @@ namespace TrashCleaner3D
         private float _handComboTimer;
         private int _lastGrabPhaseBucket = -1;
         private Vector3 _lastTargetWorldPos;
+        private float _procSkillCooldown;
+        private float _activeMagnetCd;
+        private float _activeMagnetDur;
+        private float _activeMagnetTick;
+        private Vector3 _activeMagnetPos;
+        private float _activeCloneCd;
+        private float _activeCloneDur;
+        private readonly System.Collections.Generic.List<Vector3> _skillFxBuf = new System.Collections.Generic.List<Vector3>(16);
+
+        public float ActiveMagnetCooldown => _activeMagnetCd;
+        public float ActiveMagnetRemaining => _activeMagnetDur;
+        public float ActiveCloneCooldown => _activeCloneCd;
+        public float ActiveCloneRemaining => _activeCloneDur;
+        public int HandGrabCombo => _handGrabCombo;
         private GameObject _orbGunBuilt;
         private GameObject _bhGunBuilt;
         private GarbageOrbProjectile _orbProjectile;
@@ -620,6 +634,97 @@ namespace TrashCleaner3D
         }
 
         /// <summary>
+        /// [v3.3] 그랩팩 확률 발동 스킬 5종 (내부 쿨타임 0.40초로 밸런스 폭주 방지):
+        /// A) 자력 흡입  B) 압축 그립  C) 반사 그랩  D) 고압 파쇄  E) 정전기 스파크
+        /// </summary>
+        private void TryTriggerGrabProcSkills(Vector3 fxPos, Vector3 destPos)
+        {
+            if (manager == null || manager.trashSwarm == null || _procSkillCooldown > 0f) return;
+            bool triggered = false;
+
+            // A) 자력 흡입: 주변 3.2m 쓰레기를 수거 지점으로 끌어모음
+            if (manager.GrabMagnetChance > 0f && UnityEngine.Random.value < manager.GrabMagnetChance)
+            {
+                int moved = manager.trashSwarm.MagnetPullAround(fxPos, 3.2f, 16);
+                if (moved > 0)
+                {
+                    triggered = true;
+                    if (_grabFx != null) _grabFx.SpawnOpenPulse(fxPos, false, 12);
+                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.32f, "🧲 자력 흡입!", new Color(0.78f, 0.42f, 1f), 0.85f);
+                }
+            }
+
+            // B) 압축 그립: 주변 4개를 1칸짜리 고압 큐브로 압축 (수거통 칸 절약 + 1.35배 보너스)
+            if (!triggered && manager.CompactCrushChance > 0f && UnityEngine.Random.value < manager.CompactCrushChance)
+            {
+                triggered = true;
+                manager.AddCompactCubeBonus(4);
+                if (_grabFx != null) _grabFx.SpawnGrabBurst(fxPos, true, 6, true, false);
+                manager.SpawnFloatingText(fxPos + Vector3.up * 0.36f, "📦 압축 큐브!", new Color(0.42f, 0.94f, 0.66f), 0.90f);
+            }
+
+            // C) 반사 그랩: 옆 쓰레기 2~3개 번개처럼 추가 연타 수거
+            if (!triggered && manager.RicochetGrabChance > 0f && UnityEngine.Random.value < manager.RicochetGrabChance)
+            {
+                _skillFxBuf.Clear();
+                int got = manager.trashSwarm.CollectBurstAround(fxPos, 2.2f, 3, destPos, false, _skillFxBuf);
+                if (got > 0)
+                {
+                    triggered = true;
+                    Color rCol = new Color(1f, 0.84f, 0.28f, 0.95f);
+                    Vector3 prev = fxPos + Vector3.up * 0.1f;
+                    for (int i = 0; i < _skillFxBuf.Count; i++)
+                    {
+                        Vector3 nxt = _skillFxBuf[i] + Vector3.up * 0.1f;
+                        if (_catalysts != null) _catalysts.SpawnQuickBolt(prev, nxt, rCol);
+                        prev = nxt;
+                    }
+                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.38f, $"⚡ 반사 {got}연타!", rCol, 0.90f);
+                }
+            }
+
+            // D) 고압 파쇄: 반경 2.8m 내 큰 박스/봉투 광역 충격파 데미지
+            if (!triggered && manager.ArmorBreakerChance > 0f && UnityEngine.Random.value < manager.ArmorBreakerChance)
+            {
+                var piles = FindObjectsByType<CleanableTarget>(FindObjectsSortMode.None);
+                bool hitAny = false;
+                for (int i = 0; i < piles.Length; i++)
+                {
+                    var ct = piles[i];
+                    if (ct == null || ct.IsCleaned || ct.kind != CleanableKind.TrashPile) continue;
+                    if ((ct.transform.position - fxPos).sqrMagnitude <= 2.8f * 2.8f)
+                    {
+                        hitAny = true;
+                        if (ct.ApplyCleanDamage(36f, null)) manager.OnBigPileBurst(ct);
+                    }
+                }
+                if (hitAny)
+                {
+                    triggered = true;
+                    if (_grabFx != null) _grabFx.SpawnGrabBurst(fxPos, false, 10, true, false);
+                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.38f, "💢 고압 파쇄!", new Color(1f, 0.50f, 0.22f), 0.95f);
+                }
+            }
+
+            // E) 정전기 스파크: 주변 2.2m 잔쓰레기 4개 전기 증발
+            if (!triggered && manager.StaticArcChance > 0f && UnityEngine.Random.value < manager.StaticArcChance)
+            {
+                _skillFxBuf.Clear();
+                int got = manager.trashSwarm.CollectBurstAround(fxPos, 2.2f, 4, destPos, false, _skillFxBuf);
+                if (got > 0)
+                {
+                    triggered = true;
+                    Color sCol = new Color(0.28f, 0.96f, 1f, 0.95f);
+                    for (int i = 0; i < _skillFxBuf.Count; i++)
+                        if (_catalysts != null) _catalysts.SpawnQuickBolt(fxPos + Vector3.up * 0.1f, _skillFxBuf[i] + Vector3.up * 0.08f, sCol);
+                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.36f, $"⚡ 정전기 +{got}!", sCol, 0.90f);
+                }
+            }
+
+            if (triggered) _procSkillCooldown = 0.40f;
+        }
+
+        /// <summary>
         /// [v3.0] 자율 청소 드론 편대 상시 독립 보조 유닛.
         /// 주무기(그랩팩)를 대체하지 않고, 해금 시 로청처럼 공중에서 플레이어를 따라다니며 자동 수거한다.
         /// </summary>
@@ -1086,7 +1191,7 @@ namespace TrashCleaner3D
                 return;
             }
 
-            bool lmbHeld = false, lmbDown = false, rmbDown = false, rmbHeld = false, fDown = false, rDown = false;
+            bool lmbHeld = false, lmbDown = false, rmbDown = false, rmbHeld = false, fDown = false, rDown = false, qDown = false, gDown = false;
 #if ENABLE_INPUT_SYSTEM
             var mouse = Mouse.current;
             var kb = Keyboard.current;
@@ -1101,6 +1206,8 @@ namespace TrashCleaner3D
             {
                 fDown = kb.fKey.wasPressedThisFrame;
                 rDown = kb.rKey.wasPressedThisFrame;
+                qDown = kb.qKey.wasPressedThisFrame;
+                gDown = kb.gKey.wasPressedThisFrame;
             }
 #else
             lmbHeld = Input.GetMouseButton(0);
@@ -1109,6 +1216,8 @@ namespace TrashCleaner3D
             rmbHeld = Input.GetMouseButton(1);
             fDown = Input.GetKeyDown(KeyCode.F);
             rDown = Input.GetKeyDown(KeyCode.R);
+            qDown = Input.GetKeyDown(KeyCode.Q);
+            gDown = Input.GetKeyDown(KeyCode.G);
 #endif
 
             Ray aimRay = new Ray(cameraTransform.position, cameraTransform.forward);
@@ -1327,6 +1436,53 @@ namespace TrashCleaner3D
                 // [v3.0] 자율 청소 드론 편대는 주무기(그랩팩)를 대체하지 않고, 로청처럼 상시 독립 보조 유닛으로 작동!
                 TickAutonomousDrone(floorPlaneY);
 
+                // [v3.3] 액티브 스킬 2종 ([Q] 자력 오버로드 18초 / [G] 천수관음 폭주 25초) + 패시브 오버히트 갱신!
+                float dt = Time.deltaTime;
+                if (_procSkillCooldown > 0f) _procSkillCooldown = Mathf.Max(0f, _procSkillCooldown - dt);
+                if (_activeMagnetCd > 0f) _activeMagnetCd = Mathf.Max(0f, _activeMagnetCd - dt);
+                if (_activeCloneCd > 0f) _activeCloneCd = Mathf.Max(0f, _activeCloneCd - dt);
+                manager.OverheatActive = _handGrabCombo >= 10;
+
+                Vector3 skillAimPt = hasAimPoint ? aimPoint : (cameraTransform.position + cameraTransform.forward * 2.4f);
+                if (qDown && manager.HasActiveMagnet && _activeMagnetCd <= 0f)
+                {
+                    _activeMagnetCd = 18f;
+                    _activeMagnetDur = 3.0f;
+                    _activeMagnetTick = 0f;
+                    _activeMagnetPos = skillAimPt;
+                    if (_catalysts != null) _catalysts.SpawnVortexZone(_activeMagnetPos, 3.0f);
+                    if (manager.sfx != null) manager.sfx.PlayUpgrade();
+                    manager.SpawnFloatingText(_activeMagnetPos + Vector3.up * 0.5f, "🧲 [Q] 자력 오버로드!", new Color(0.84f, 0.36f, 1f), 1.25f);
+                }
+                if (gDown && manager.HasActiveCloneRush && _activeCloneCd <= 0f)
+                {
+                    _activeCloneCd = 25f;
+                    _activeCloneDur = 5.0f;
+                    if (manager.sfx != null) manager.sfx.PlayFanfare();
+                    manager.SpawnFloatingText(skillAimPt + Vector3.up * 0.5f, "★ [G] 천수관음 폭주!", new Color(1f, 0.86f, 0.22f), 1.30f);
+                }
+
+                if (_activeMagnetDur > 0f && manager.trashSwarm != null)
+                {
+                    _activeMagnetDur -= dt;
+                    _activeMagnetTick -= dt;
+                    if (_activeMagnetTick <= 0f)
+                    {
+                        _activeMagnetTick = 0.35f;
+                        manager.trashSwarm.MagnetPullAround(_activeMagnetPos, 4.8f, 24);
+                    }
+                    if (_activeMagnetDur <= 0f)
+                    {
+                        // 종료 피니시: 한 점에 뭉친 쓰레기를 한 방에 낚아챔!
+                        Vector3 dPos = _suckTarget != null ? _suckTarget.position : transform.position;
+                        int burst = manager.trashSwarm.CollectBurstAround(_activeMagnetPos, 2.6f, 25, dPos, true, null);
+                        if (_grabFx != null) _grabFx.SpawnGrabBurst(_activeMagnetPos, true, 12, true, true);
+                        if (manager.sfx != null) manager.sfx.PlayBigBurst();
+                        if (burst > 0) manager.SpawnFloatingText(_activeMagnetPos + Vector3.up * 0.45f, $"🧲 자력 피니시 +{burst}!", new Color(0.92f, 0.52f, 1f), 1.15f);
+                    }
+                }
+                if (_activeCloneDur > 0f) _activeCloneDur = Mathf.Max(0f, _activeCloneDur - dt);
+
                 _hasReachTarget = false;
                 if (manager.trashSwarm != null && hasAimPoint && !binBlocked)
                 {
@@ -1362,7 +1518,7 @@ namespace TrashCleaner3D
                         Time.deltaTime,
                         manager.EffectiveHoldDuration,
                         dest,
-                        manager.CritChance,
+                        manager.CritChance + manager.OverheatCritBonus,
                         manager.ChainChance,
                         manager.ChainExtraCount,
                         out bool didCrit,
@@ -1376,10 +1532,10 @@ namespace TrashCleaner3D
                         if (charge01 > 0.01f) AimProgress01 = charge01;
                     }
 
-                    // [v3.0] 다중 복제 그랩팩 러쉬 (Tier 2+ 조준 구역 주변 허공에서 복제손 동시 출격!)
+                    // [v3.3] 다중 복제 그랩팩 러쉬 (일반 + [G] 천수관음 폭주 12손 2배속 지원!)
                     if (_cloneRush != null)
                     {
-                        _cloneRush.TickRush(manager, _grabFx, _catalysts, aimPoint, dest.position, lmbHeld && AimIsSwarmNear, Time.deltaTime);
+                        _cloneRush.TickRush(manager, _grabFx, _catalysts, aimPoint, dest.position, lmbHeld && AimIsSwarmNear, Time.deltaTime, _activeCloneDur > 0f);
                     }
 
                     if (didCrit) manager.SpawnFloatingText(fxPos + Vector3.up * 0.25f, "CRIT ×2!", new Color(1f, 0.88f, 0.22f), 0.9f);
@@ -1387,8 +1543,9 @@ namespace TrashCleaner3D
 
                     if (picked > 0 && _punchTimer <= 0f)
                     {
-                        // [v3.0] 촉매 쓰레기(배터리 감전 / 폐자석 / 부탄 스프레이) 기폭 체크!
+                        // [v3.3] 필드 특수 아이템 기폭 + 무기 확률 스킬 5종(내부 쿨타임 0.40초)
                         if (_catalysts != null) _catalysts.TryDetonateNear(fxPos, 0.95f, dest.position);
+                        TryTriggerGrabProcSkills(fxPos, dest.position);
 
                         // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
                         // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
@@ -1435,8 +1592,8 @@ namespace TrashCleaner3D
                     ClearSwarmSelection();
                     if (_cloneRush != null)
                     {
-                        Vector3 fallbackPt = cameraTransform.position + cameraTransform.forward * 2f;
-                        _cloneRush.TickRush(manager, _grabFx, _catalysts, fallbackPt, transform.position, false, Time.deltaTime);
+                        Vector3 fallbackPt = cameraTransform.position + cameraTransform.forward * 2.2f;
+                        _cloneRush.TickRush(manager, _grabFx, _catalysts, fallbackPt, transform.position, false, Time.deltaTime, _activeCloneDur > 0f);
                     }
                 }
             }
