@@ -97,8 +97,6 @@ namespace TrashCleaner3D
         // 주기 길이 = 수거 1회 시간(manager.EffectiveHoldDuration)이라 '쥐는 순간'에 정확히 쓰레기가 딸려온다.
         private float _grabClock;
         private bool _grabFirstCycle = true;      // 첫 발사는 회수 구간을 건너뛰고 발사부터 시작
-        private bool _grabPickedThisCycle;
-        private bool _grabStraining;              // 무거운 쓰레기를 놓치지 않으려 뻗은 채 버티는 중
         private bool _grabWasHolding;
         private float _grabShakeCooldown;
         private GameObject _orbGunBuilt;
@@ -1305,8 +1303,6 @@ namespace TrashCleaner3D
                             // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
                             // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
                             _grabFirstCycle = false;
-                            _grabPickedThisCycle = true;
-                            _grabStraining = false;
                             _grabClock = 0f;
 
                             if (manager.HasTwoHand && manager.AutoGrabPerTick < 2)
@@ -1419,7 +1415,7 @@ namespace TrashCleaner3D
         /// [v2.6] 그랩팩 모션 한 프레임 평가. p = 0~1 주기 위치.
         /// palmTiltDeg = 손바닥이 쓰레기를 마주보게 숙여야 하는 각도(음수), side = 오른손 +1 / 왼손 -1.
         /// </summary>
-        private static GrabPackMotion EvaluateGrabPackMotion(float p, float palmTiltDeg, float side, bool straining)
+        private static GrabPackMotion EvaluateGrabPackMotion(float p, float palmTiltDeg, float side)
         {
             GrabPackMotion m = new GrabPackMotion();
             p = Mathf.Repeat(p, 1f);
@@ -1428,18 +1424,6 @@ namespace TrashCleaner3D
             if (p < GrabPhasePullEnd)
             {
                 float u = p / GrabPhasePullEnd;
-
-                if (straining)
-                {
-                    // 무거운 쓰레기를 놓치지 않으려 뻗은 채 버티는 자세: 팔은 뻗은 채 다시 움켜쥔다
-                    m.reach01 = 0.985f;
-                    m.open01 = 0.45f * Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI);
-                    m.dip01 = 0.85f;
-                    m.tension01 = 1f;
-                    m.pitchDeg = palmTiltDeg * 1.02f;
-                    m.rollDeg = side * 3f;
-                    return m;
-                }
 
                 float yank = Mathf.Clamp01((u - 0.28f) / 0.72f);
                 float ease = yank * yank * (3f - 2f * yank);
@@ -1556,8 +1540,6 @@ namespace TrashCleaner3D
                 {
                     _grabClock = 0f;
                     _grabFirstCycle = true;
-                    _grabPickedThisCycle = false;
-                    _grabStraining = false;
                 }
             }
             _grabWasHolding = grabbingNow;
@@ -1639,24 +1621,18 @@ namespace TrashCleaner3D
                 bool syncMode = holdDur >= 0.255f;   // 아주 빨라지면 주기와 수거가 분리되어 자유 회전
                 float ch = manager.trashSwarm != null ? Mathf.Clamp01(manager.trashSwarm.MaxSelectedCharge01) : 0f;
 
-                // 주기 시계. 쥐는 순간(pick)마다 0으로 되돌아가므로 손가락이 다 조여질 때 쓰레기가 딸려온다.
-                _grabClock += Time.deltaTime / cycle;
-                if (_grabClock >= 1f)
-                {
-                    _grabClock = Mathf.Repeat(_grabClock, 1f);
-                    // 한 주기를 다 돌았는데 아무것도 못 쥐었다 = 무거운 쓰레기를 붙잡고 버티는 중
-                    if (syncMode && !_grabFirstCycle && !_grabPickedThisCycle) _grabStraining = true;
-                    _grabPickedThisCycle = false;
-                }
-
                 float phase;
-                if (_grabFirstCycle && syncMode)
+                if (syncMode)
                 {
-                    // 첫 발사는 회수 구간을 건너뛰고 런처에서 바로 튀어나간다
-                    phase = Mathf.Lerp(GrabPhasePullEnd, 1f, ch);
+                    // 차징량(ch 0→1)을 그대로 손 모션 위상으로 쓴다 = 다 조여드는 순간이 '수거 순간'과 1프레임도 안 틀어진다.
+                    // 첫 발사만 회수 구간을 건너뛰고 런처에서 튀어나간다.
+                    phase = _grabFirstCycle ? Mathf.Lerp(GrabPhasePullEnd, 1f, ch) : ch;
                 }
                 else
                 {
+                    // 손이 너무 빨라진 후반: 수거는 초당 여러 번이지만 모션은 0.26초짜리 한 동작으로 묶어 읽히게 한다.
+                    _grabClock += Time.deltaTime / cycle;
+                    if (_grabClock >= 1f) _grabClock = Mathf.Repeat(_grabClock, 1f);
                     phase = _grabClock;
                 }
 
@@ -1664,7 +1640,7 @@ namespace TrashCleaner3D
 
                 // 손바닥이 쓰레기를 마주보도록: 대상이 낮을수록 손목을 앞·아래로 숙인다(음수 피치)
                 float palmTilt = Mathf.Clamp(-14f - 40f * Mathf.Clamp01(-goal.y / 0.80f), -56f, -6f);
-                GrabPackMotion rm = EvaluateGrabPackMotion(phase, palmTilt, 1f, _grabStraining && !_grabFirstCycle);
+                GrabPackMotion rm = EvaluateGrabPackMotion(phase, palmTilt, 1f);
 
                 // 눌러 쥐는 무게 + 손바닥이 펴질 때 살짝 앞으로 실리는 느낌
                 Vector3 press = new Vector3(0f, -0.075f * rm.dip01, 0.030f * rm.dip01 + 0.012f * Mathf.Clamp01(rm.open01));
