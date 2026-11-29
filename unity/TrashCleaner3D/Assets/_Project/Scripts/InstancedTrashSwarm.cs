@@ -154,6 +154,12 @@ namespace TrashCleaner3D
 
         public int HoveredCount => _selectedIndices.Count;
         public float MaxSelectedCharge01 { get; private set; }
+
+        /// <summary>
+        /// [v2.6] 그랩팩 회수 1회에 쓰레기를 손과 나란히 끌어오는 시간(초). 0이면 기존 거리 기반.
+        /// 컨트롤러가 손 모드일 때 "회수 구간 길이"를 넣어준다 → 손이 런처로 돌아올 때 쓰레기도 같이 도착한다.
+        /// </summary>
+        public float HandPullSeconds { get; set; } = 0f;
         public int TotalCount => _unitCount;
         public int SpawnedCount => _spawnedCount;
         public int CleanedCount => _cleanedCount;
@@ -1740,6 +1746,12 @@ namespace TrashCleaner3D
             float spd = (manager != null && manager.ToolTier >= 2) ? 15.5f : 13.0f;
             _units[idx].suckDur = Mathf.Clamp(dist / spd, 0.14f, 0.30f);
             _units[idx].arcHeight = Mathf.Clamp(0.24f + dist * 0.10f, 0.24f, 0.65f);
+            // [v2.6] 그랩팩 손이 움켜쥔 쓰레기는 회수 구간 길이에 맞춰 '손과 함께' 런처까지 끌려간다.
+            if (newState == 2 && HandPullSeconds > 0.05f)
+            {
+                _units[idx].suckDur = Mathf.Clamp(HandPullSeconds, 0.10f, 0.70f);
+                _units[idx].arcHeight = Mathf.Clamp(0.08f + dist * 0.05f, 0.08f, 0.30f);
+            }
             if (!_units[idx].inActiveList) { _units[idx].inActiveList = true; _activeIndices.Add(idx); }
         }
 

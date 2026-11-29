@@ -14,9 +14,14 @@ namespace TrashCleaner3D
     public static class GloveHandBuilder
     {
         /// <summary>
-        /// [v2.2] Poppy Playtime 그랩팩(GrabPack) 스타일 기계식 집게손 조형 (로컬 +Z = 손끝 방향).
-        /// 파란 대형 그랩 손바닥 + 노란 손목 커프 + 벌려진 집게형 5손가락 + 중앙 검정 그립 패드!
-        /// </summary>
+        /// [v2.6] Poppy Playtime 그랩팩(GrabPack) 스타일 기계식 집게손 조형.
+        ///
+        /// ★ 로컬 축 약속 (GrabPackHandPose.cs 와 반드시 동일하게 유지할 것!)
+        ///   +Z = 손끝이 뻗는 방향 (손바닥 정면이 아니라 '손가락 방향')
+        ///   -Y = 손바닥 면. 그립 패드(Palm_GripPad)·손가락이 말리는 방향이 모두 -Y 쪽이다.
+        ///   → 컨트롤러가 손목을 X축 음수(피치 -)로 숙이면 손바닥 면이 '앞·아래'로 기울어
+        ///     바닥의 쓰레기를 정확히 마주본다. 피치 +로 돌리면 손등이 쓰레기를 향해 반대가 된다.
+        /// </summary> 
         public static void BuildFist(Transform parent, Material gloveMat, Material cuffMat, Material skinMat)
         {
             if (parent == null) return;
@@ -47,10 +52,16 @@ namespace TrashCleaner3D
                 new Vector3(0f, -0.022f, 0.048f),
                 new Vector3(0.115f, 0.032f, 0.110f));
 
+            // ── [v2.6] 손목 커프(노란 슬리브) — 손목이 꺾여도 기계 관절처럼 보이게 받쳐준다
+            AddCylinder(parent, cuffYellow, "WristCuff",
+                new Vector3(0f, 0f, -0.086f),
+                new Vector3(0f, 0f, -0.030f),
+                0.050f);
+
             // ── 뒷면 와이어 연결 소켓(작은 검정 링)
             AddCylinder(parent, padDark, "WireAnchor",
-                new Vector3(0f, 0f, -0.048f),
-                new Vector3(0f, 0f, -0.015f),
+                new Vector3(0f, 0f, -0.096f),
+                new Vector3(0f, 0f, -0.078f),
                 0.032f);
 
             // ── [v2.4] 관절형 5손가락(주먹 ↔ 보자기 실시간 전환용 2단 피벗 리깅!)

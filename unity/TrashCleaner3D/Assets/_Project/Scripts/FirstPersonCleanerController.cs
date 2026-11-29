@@ -91,6 +91,16 @@ namespace TrashCleaner3D
         private Transform _leftWire;
         private bool _activeHandRight = true;
         private bool _pullBothHands = false;
+
+        // ===== [v2.6] 그랩팩 그랩 모션 상태 =====
+        // 발사→손바닥 펼치기→움켜쥐기→장력 회수가 한 주기로 이어지도록 시계를 하나만 돌린다.
+        // 주기 길이 = 수거 1회 시간(manager.EffectiveHoldDuration)이라 '쥐는 순간'에 정확히 쓰레기가 딸려온다.
+        private float _grabClock;
+        private bool _grabFirstCycle = true;      // 첫 발사는 회수 구간을 건너뛰고 발사부터 시작
+        private bool _grabPickedThisCycle;
+        private bool _grabStraining;              // 무거운 쓰레기를 놓치지 않으려 뻗은 채 버티는 중
+        private bool _grabWasHolding;
+        private float _grabShakeCooldown;
         private GameObject _orbGunBuilt;
         private GameObject _bhGunBuilt;
         private GarbageOrbProjectile _orbProjectile;
@@ -832,6 +842,9 @@ namespace TrashCleaner3D
             }
             if (_leftPivot != null && !showLeft)
                 _leftPivot.localPosition = new Vector3(-_rightBasePos.x, _rightBasePos.y - 0.25f, _rightBasePos.z - 0.05f);
+
+            // [v2.6] 손 모드가 아니면 손 회수 타이밍을 쓰레기 흡입에 쓰지 않는다
+            if (mode != GearMode.Hand && manager.trashSwarm != null) manager.trashSwarm.HandPullSeconds = 0f;
         }
 
         private void UpdateCameraEffects()
@@ -1241,16 +1254,26 @@ namespace TrashCleaner3D
                     {
                         Vector3 localT = cameraTransform.InverseTransformPoint(targetWorld);
                         float dist = localT.magnitude;
-                        if (dist > 1.25f) localT = localT.normalized * 1.25f;
-                        localT.x = Mathf.Clamp(localT.x, -0.58f, 0.58f);
-                        localT.y = Mathf.Clamp(localT.y + 0.05f, -0.72f, 0.16f);
-                        localT.z = Mathf.Clamp(localT.z - 0.06f, 0.34f, 1.22f);
+                        if (dist > 1.30f) localT = localT.normalized * 1.30f;
+                        localT.x = Mathf.Clamp(localT.x, -0.62f, 0.62f);
+                        localT.y = Mathf.Clamp(localT.y + 0.05f, -0.80f, 0.16f);
+                        localT.z = Mathf.Clamp(localT.z - 0.06f, 0.34f, 1.30f);
                         _reachTargetLocal = localT;
                         _hasReachTarget = true;
                     }
 
                     EnsureSuckTarget();
                     Transform dest = _suckTarget != null ? _suckTarget : rightToolPivot;
+
+                    // [v2.6] 그랩팩 한 주기 = 뻗기→펴기→쥐기→당기기. 쓰레기는 '쥐는 순간' 손끝으로
+                    // 딸려와 회수되는 동안 손과 함께 런처까지 끌려간다(순간이동·빈손 회수 방지).
+                    if (manager.trashSwarm != null)
+                    {
+                        manager.trashSwarm.HandPullSeconds = manager.Mode == GearMode.Hand
+                            ? ManagerGrabCycleSeconds * GrabPhasePullEnd
+                            : 0f;
+                    }
+
                     int picked = manager.trashSwarm.TickHoldChargeAndPull(
                         lmbHeld && AimIsSwarmNear,
                         Time.deltaTime,
@@ -1279,12 +1302,25 @@ namespace TrashCleaner3D
                     {
                         if (manager.Mode == GearMode.Hand)
                         {
-                            // [v2.4] 그랩팩은 1회 수거 주기 안에 발사→보자기→집기→동일속도 회수가 완결되므로
-                            // 별도 _pullBackTimer 없이 양손 교대 인덱스만 깔끔하게 전환한다.
+                            // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
+                            // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
+                            _grabFirstCycle = false;
+                            _grabPickedThisCycle = true;
+                            _grabStraining = false;
+                            _grabClock = 0f;
+
                             if (manager.HasTwoHand && manager.AutoGrabPerTick < 2)
                                 _activeHandRight = !_activeHandRight;
                             _pullBackTimer = 0f;
                             _grabSwingTimer = 0f;
+
+                            // 움켜쥔 순간의 짧은 "탁" — 굼뜬 초반(사이클이 긴 단계)에만 손맛을 보태고,
+                            // 후반처럼 초당 여러 개를 쓸어담을 때는 화면이 계속 떨리지 않게 생략한다.
+                            if (_grabShakeCooldown <= 0f && manager.EffectiveHoldDuration >= 0.30f)
+                            {
+                                _grabShakeCooldown = 0.16f;
+                                AddCameraShake(0.0055f, 0.09f);
+                            }
                         }
                         else
                         {
@@ -1349,126 +1385,141 @@ namespace TrashCleaner3D
             }
         }
 
-        /// <summary>
-        /// [v2.4] 그랩팩 7단계 용수철 모션 평가:
-        /// 1) 주먹 쥔 채 용수철처럼 빠르게 발사 (BaseExtend=0.11s)
-        /// 2) 텀 1 (업그레이드 시 먼저 축소)
-        /// 3) 보자기 형태로 쫙 펴기 (BaseOpen=0.08s)
-        /// 4) 텀 2 (업그레이드 시 먼저 축소)
-        /// 5) 아이템 집기 — 내려앉으며 보자기→주먹 (BaseGrab=0.08s)
-        /// 6) 텀 3 (업그레이드 시 먼저 축소)
-        /// 7) 주먹 쥔 채 발사와 정확히 동일한 속도로 회수 (BaseRetract=0.11s)
-        /// </summary>
-        private static void EvaluateGrabPackPhase(float ch01, float holdDur, out float reach01, out float open01, out float grabDip01)
+        // ===== [v2.6] 그랩팩(Poppy Playtime) 손 모션 타임라인 =====
+        //  한 주기 길이 = 수거 1회 시간(manager.EffectiveHoldDuration, 업그레이드로 1.00s → 0.26s).
+        //  주기를 이 시간에 정확히 묶어야 '손가락이 확 조여지는 순간'에 쓰레기가 딸려온다.
+        //
+        //  0.00~0.24  회수 : 줄이 팽팽하게 버티다 확 당겨져 런처로 쏙 (주먹 유지, 무게에 처지며 흔들림)
+        //  0.24~0.40  발사 : 살짝 되감겼다 튕겨 나가며 감속, 손가락이 풀리기 시작
+        //  0.40~0.58  도착 : 손목이 쓰레기 쪽으로 숙으며 손바닥을 활짝 편다(탁 착지 반동)
+        //  0.58~0.70  겨냥 : 펼친 손바닥을 쓰레기 위에 얹고 미세하게 호버링
+        //  0.70~0.88  움켜쥐기 : 살짝 눌러 닿고 다섯 손가락을 확 조인다
+        //  0.88~1.00  그립 : 꽉 깨물고 장력을 걸어 당길 준비
+        //  (기존 g1/g2/g3 정지 텀은 삭제 — 모든 구간이 곡선으로 이어져 끊김이 없다)
+        private const float GrabPhasePullEnd = 0.24f;
+        private const float GrabPhaseLaunchEnd = 0.40f;
+        private const float GrabPhaseOpenEnd = 0.58f;
+        private const float GrabPhaseHoverEnd = 0.70f;
+        private const float GrabPhaseClenchEnd = 0.88f;
+
+        /// <summary>그랩팩 한 주기 길이(초). 수거 1회 시간을 그대로 쓰되 눈에 보이는 최소/최대를 둔다.</summary>
+        private float ManagerGrabCycleSeconds => Mathf.Clamp(manager.EffectiveHoldDuration, 0.26f, 1.90f);
+
+        private struct GrabPackMotion
         {
-            const float BaseExtend = 0.11f;
-            const float BaseOpen = 0.08f;
-            const float BaseGrab = 0.08f;
-            const float BaseRetract = 0.11f;
-            const float BaseActiveSum = BaseExtend + BaseOpen + BaseGrab + BaseRetract; // 0.38s
+            public float reach01;    // 0 = 런처 앞 대기, 1 = 쓰레기 앞
+            public float open01;     // -0.12 = 꽉 깨문 주먹, 0 = 주먹, 1 = 활짝 편 손바닥
+            public float dip01;      // 눌러 쥐는 무게
+            public float tension01;  // 회수 장력(떨림/반동)
+            public float pitchDeg;   // 손목 피치 (음수 = 손바닥이 앞·아래를 봄)
+            public float rollDeg;    // 손목 롤
+        }
 
-            float dur = Mathf.Max(0.06f, holdDur);
-            float tExt, tOpen, tGrab, tRet;
-            float g1, g2, g3;
+        /// <summary>
+        /// [v2.6] 그랩팩 모션 한 프레임 평가. p = 0~1 주기 위치.
+        /// palmTiltDeg = 손바닥이 쓰레기를 마주보게 숙여야 하는 각도(음수), side = 오른손 +1 / 왼손 -1.
+        /// </summary>
+        private static GrabPackMotion EvaluateGrabPackMotion(float p, float palmTiltDeg, float side, bool straining)
+        {
+            GrabPackMotion m = new GrabPackMotion();
+            p = Mathf.Repeat(p, 1f);
 
-            if (dur >= BaseActiveSum)
+            // ── 1) 회수: 장력 → 확 당김 → 런처로 쏙
+            if (p < GrabPhasePullEnd)
             {
-                tExt = BaseExtend;
-                tOpen = BaseOpen;
-                tGrab = BaseGrab;
-                tRet = BaseRetract;
-                float pause = dur - BaseActiveSum;
-                g1 = pause * 0.34f;
-                g2 = pause * 0.36f;
-                g3 = pause * 0.30f;
+                float u = p / GrabPhasePullEnd;
+
+                if (straining)
+                {
+                    // 무거운 쓰레기를 놓치지 않으려 뻗은 채 버티는 자세: 팔은 뻗은 채 다시 움켜쥔다
+                    m.reach01 = 0.985f;
+                    m.open01 = 0.45f * Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI);
+                    m.dip01 = 0.85f;
+                    m.tension01 = 1f;
+                    m.pitchDeg = palmTiltDeg * 1.02f;
+                    m.rollDeg = side * 3f;
+                    return m;
+                }
+
+                float yank = Mathf.Clamp01((u - 0.28f) / 0.72f);
+                float ease = yank * yank * (3f - 2f * yank);
+                m.reach01 = Mathf.Lerp(0.97f, 0f, ease) - 0.04f * Mathf.Sin(u * Mathf.PI);
+                m.open01 = Mathf.Lerp(-0.10f, -0.05f, ease);
+                m.dip01 = Mathf.Lerp(0.72f, 0f, ease);
+                m.tension01 = Mathf.Sin(Mathf.Clamp01(u / 0.55f) * Mathf.PI * 0.5f) * (1f - ease);
+                // 직전 '그립' 자세(장력 1.08배 숙임)에서 끊김 없이 이어지도록 시작 각을 맞춘다
+                m.pitchDeg = palmTiltDeg * Mathf.Lerp(1.08f, 0.30f, ease);
+                m.rollDeg = -side * 8f * (1f - ease) + side * 7f * m.tension01;
+                return m;
             }
-            else
+
+            // ── 2) 발사: 되감김 → 튕겨 나가며 감속, 손가락이 풀리기 시작
+            if (p < GrabPhaseLaunchEnd)
             {
-                float sc = dur / BaseActiveSum;
-                tExt = BaseExtend * sc;
-                tOpen = BaseOpen * sc;
-                tGrab = BaseGrab * sc;
-                tRet = BaseRetract * sc;
-                g1 = g2 = g3 = 0f;
+                float u = (p - GrabPhasePullEnd) / (GrabPhaseLaunchEnd - GrabPhasePullEnd);
+                float recoil = -0.075f * Mathf.Sin(Mathf.Clamp01(u / 0.18f) * Mathf.PI);
+                float shotT = Mathf.Clamp01((u - 0.05f) / 0.95f);
+                float ease = 1f - Mathf.Pow(1f - shotT, 1.55f);
+                m.reach01 = recoil * (1f - shotT) * (1f - shotT) + ease;
+                m.open01 = Mathf.Lerp(-0.05f, 0.72f, ease);
+                m.dip01 = 0f;
+                m.tension01 = Mathf.Clamp01(1f - u * 2.5f);
+                m.pitchDeg = palmTiltDeg * (0.30f + 0.70f * ease);
+                m.rollDeg = -side * 3f * ease;
+                return m;
             }
 
-            float t = Mathf.Clamp01(ch01) * dur;
-            float c = 0f;
-
-            // 1) Extend: 주먹 쥔 채 용수철처럼 빠르게 발사 (순간이동 없이 자연스러운 고속 감속)
-            if (t < c + tExt)
+            // ── 3) 도착: 손목이 숙으며 손바닥을 활짝 편다 (탁 착지 반동)
+            if (p < GrabPhaseOpenEnd)
             {
-                float u = Mathf.Clamp01((t - c) / Mathf.Max(0.001f, tExt));
-                float inv = 1f - u;
-                reach01 = 1f - inv * inv * inv;
-                open01 = 0f;
-                grabDip01 = 0f;
-                return;
+                float u = (p - GrabPhaseLaunchEnd) / (GrabPhaseOpenEnd - GrabPhaseLaunchEnd);
+                float settle = Mathf.Sin(u * Mathf.PI * 2.2f) * Mathf.Exp(-u * 4.2f) * 0.030f;
+                m.reach01 = 1f + settle;
+                m.open01 = Mathf.Lerp(0.72f, 1.10f, Mathf.Sin(u * Mathf.PI * 0.5f));
+                m.dip01 = 0.10f * Mathf.Sin(u * Mathf.PI * 0.5f);   // 손바닥이 공기를 눌러 내려앉는 무게
+                m.tension01 = 0f;
+                m.pitchDeg = palmTiltDeg * (1f + 0.05f * Mathf.Sin(u * Mathf.PI));
+                m.rollDeg = -side * (3f + 5f * u);
+                return m;
             }
-            c += tExt;
 
-            // 2) Gap 1: 목표 도착 직후 주먹 유지 텀
-            if (t < c + g1)
+            // ── 4) 겨냥: 활짝 편 손바닥을 쓰레기 위에 얹고 미세 호버링
+            if (p < GrabPhaseHoverEnd)
             {
-                reach01 = 1f;
-                open01 = 0f;
-                grabDip01 = 0f;
-                return;
+                float u = (p - GrabPhaseOpenEnd) / (GrabPhaseHoverEnd - GrabPhaseOpenEnd);
+                m.reach01 = 1f + 0.010f * u;
+                m.open01 = Mathf.Lerp(1.10f, 1.03f, u);       // 부채가 살짝 가라앉으며 자리를 잡는다
+                m.dip01 = Mathf.Lerp(0.10f, 0.06f, u);
+                m.tension01 = 0f;
+                m.pitchDeg = palmTiltDeg;
+                m.rollDeg = -side * 8f;
+                return m;
             }
-            c += g1;
 
-            // 3) Open: 보자기 형태로 활짝 펴기
-            if (t < c + tOpen)
+            // ── 5) 움켜쥐기: 초반엔 벌린 채, 끝에서 확 조인다
+            if (p < GrabPhaseClenchEnd)
             {
-                float u = Mathf.Clamp01((t - c) / Mathf.Max(0.001f, tOpen));
-                float inv = 1f - u;
-                reach01 = 1f;
-                open01 = 1f - inv * inv;
-                grabDip01 = 0f;
-                return;
+                float u = (p - GrabPhaseHoverEnd) / (GrabPhaseClenchEnd - GrabPhaseHoverEnd);
+                float press = u * u;
+                m.reach01 = 1.01f + 0.022f * press;
+                m.open01 = 1.03f - 1.09f * Mathf.Pow(u, 1.6f);
+                m.dip01 = Mathf.Lerp(0.06f, 1f, Mathf.Sin(u * Mathf.PI * 0.5f));
+                m.tension01 = 0f;
+                m.pitchDeg = palmTiltDeg * (1f + 0.18f * press);
+                m.rollDeg = -side * 8f;
+                return m;
             }
-            c += tOpen;
 
-            // 4) Gap 2: 보자기 상태로 아이템 위 텀
-            if (t < c + g2)
+            // ── 6) 그립: 꽉 깨물고 장력을 걸어 당길 준비
             {
-                reach01 = 1f;
-                open01 = 1f;
-                grabDip01 = 0f;
-                return;
-            }
-            c += g2;
-
-            // 5) Grab: 아이템을 집는 동작 (보자기 → 주먹 + 살짝 내려앉음)
-            if (t < c + tGrab)
-            {
-                float u = Mathf.Clamp01((t - c) / Mathf.Max(0.001f, tGrab));
-                float snap = u * u * (3f - 2f * u);
-                reach01 = 1f;
-                open01 = 1f - snap;
-                grabDip01 = Mathf.Sin(u * Mathf.PI * 0.5f);
-                return;
-            }
-            c += tGrab;
-
-            // 6) Gap 3: 집은 직후 텀
-            if (t < c + g3)
-            {
-                reach01 = 1f;
-                open01 = 0f;
-                grabDip01 = 1f;
-                return;
-            }
-            c += g3;
-
-            // 7) Retract: 주먹 쥔 채 발사와 정확히 동일한 속도로 원래 위치 회수
-            {
-                float u = Mathf.Clamp01((t - c) / Mathf.Max(0.001f, tRet));
-                float inv = 1f - u;
-                float retEase = 1f - inv * inv * inv;
-                reach01 = 1f - retEase;
-                open01 = 0f;
-                grabDip01 = 1f - retEase;
+                float w = (p - GrabPhaseClenchEnd) / (1f - GrabPhaseClenchEnd);
+                m.reach01 = 1.032f - 0.060f * w;
+                m.open01 = -0.06f - 0.045f * w;
+                m.dip01 = 1f - 0.30f * w;
+                m.tension01 = w;
+                m.pitchDeg = palmTiltDeg * (1.18f - 0.10f * w);
+                m.rollDeg = -side * 8f;
+                return m;
             }
         }
 
@@ -1493,6 +1544,23 @@ namespace TrashCleaner3D
                 float charge = manager.trashSwarm != null ? Mathf.Clamp01(manager.trashSwarm.MaxSelectedCharge01) : 0f;
                 _vacuumVortex.SetIntensity(sucking ? 0.75f + charge * 0.25f : 0f);
             }
+
+            // [v2.6] 그랩팩을 새로 켰을 때는 '첫 발사'부터 — 회수 구간 없이 런처에서 튀어나간다.
+            // (조준이 한 프레임 흔들렸다고 손을 되감지 않도록, 손이 집 쪽에 있거나 오래 놓았을 때만 재장전)
+            _grabShakeCooldown = Mathf.Max(0f, _grabShakeCooldown - Time.deltaTime);
+            bool grabbingNow = _isHoldingTrashNow && manager.Mode == GearMode.Hand;
+            if (grabbingNow && !_grabWasHolding)
+            {
+                bool handAtHome = (rightToolPivot.localPosition - _rightBasePos).sqrMagnitude < 0.09f;
+                if (handAtHome)
+                {
+                    _grabClock = 0f;
+                    _grabFirstCycle = true;
+                    _grabPickedThisCycle = false;
+                    _grabStraining = false;
+                }
+            }
+            _grabWasHolding = grabbingNow;
 
             if (_scrubMotionWeight > 0.05f && manager.Phase == GamePhase.Phase2_FloorMopping)
             {
@@ -1564,46 +1632,87 @@ namespace TrashCleaner3D
             }
             else if (_isHoldingTrashNow && manager.Mode == GearMode.Hand)
             {
-                // [v2.4] 그랩팩 용수철 발사(주먹) → 텀 → 보자기 → 텀 → 집기(주먹) → 텀 → 동일속도 회수!
+                // [v2.6] 한 주기 = 발사 → 손바닥 활짝 → 움켜쥐기 → 장력 회수.
+                // 회수는 '방금 움켜쥔 쓰레기'를 손에 문 채 런처로 끌고 오는 구간이라 빈손으로 돌아오지 않는다.
+                float holdDur = manager.EffectiveHoldDuration;
+                float cycle = Mathf.Clamp(holdDur, 0.26f, 1.90f);
+                bool syncMode = holdDur >= 0.255f;   // 아주 빨라지면 주기와 수거가 분리되어 자유 회전
                 float ch = manager.trashSwarm != null ? Mathf.Clamp01(manager.trashSwarm.MaxSelectedCharge01) : 0f;
-                EvaluateGrabPackPhase(ch, manager.EffectiveHoldDuration, out float reach01, out float open01, out float grabDip01);
+
+                // 주기 시계. 쥐는 순간(pick)마다 0으로 되돌아가므로 손가락이 다 조여질 때 쓰레기가 딸려온다.
+                _grabClock += Time.deltaTime / cycle;
+                if (_grabClock >= 1f)
+                {
+                    _grabClock = Mathf.Repeat(_grabClock, 1f);
+                    // 한 주기를 다 돌았는데 아무것도 못 쥐었다 = 무거운 쓰레기를 붙잡고 버티는 중
+                    if (syncMode && !_grabFirstCycle && !_grabPickedThisCycle) _grabStraining = true;
+                    _grabPickedThisCycle = false;
+                }
+
+                float phase;
+                if (_grabFirstCycle && syncMode)
+                {
+                    // 첫 발사는 회수 구간을 건너뛰고 런처에서 바로 튀어나간다
+                    phase = Mathf.Lerp(GrabPhasePullEnd, 1f, ch);
+                }
+                else
+                {
+                    phase = _grabClock;
+                }
+
                 Vector3 goal = _hasReachTarget ? _reachTargetLocal : (_rightBasePos + new Vector3(-0.16f, -0.10f, 0.65f));
-                Vector3 dipOffset = new Vector3(0f, -0.045f * grabDip01, 0.02f * open01);
+
+                // 손바닥이 쓰레기를 마주보도록: 대상이 낮을수록 손목을 앞·아래로 숙인다(음수 피치)
+                float palmTilt = Mathf.Clamp(-14f - 40f * Mathf.Clamp01(-goal.y / 0.80f), -56f, -6f);
+                GrabPackMotion rm = EvaluateGrabPackMotion(phase, palmTilt, 1f, _grabStraining && !_grabFirstCycle);
+
+                // 눌러 쥐는 무게 + 손바닥이 펴질 때 살짝 앞으로 실리는 느낌
+                Vector3 press = new Vector3(0f, -0.075f * rm.dip01, 0.030f * rm.dip01 + 0.012f * Mathf.Clamp01(rm.open01));
+                // 미세 호흡 — 완전히 멈춘 기계처럼 보이지 않게
+                float breathe = Mathf.Sin(Time.time * 6.4f) * 0.0035f + Mathf.Sin(Time.time * 3.1f + 1.7f) * 0.0022f;
+                press += new Vector3(breathe * 0.7f, breathe, 0f);
+                // 줄이 팽팽할 때의 미세한 장력 떨림
+                if (rm.tension01 > 0.01f)
+                {
+                    float wob = rm.tension01 * 0.010f;
+                    press += new Vector3(Mathf.Sin(Time.time * 41f) * wob, Mathf.Cos(Time.time * 37f) * wob * 0.8f, 0f);
+                }
+
+                float reach = rm.reach01;
+                float yaw = Mathf.Clamp(goal.x * 34f, -18f, 18f) * Mathf.Clamp01(reach);
 
                 if (leftShown && manager.AutoGrabPerTick >= 2)
                 {
-                    Vector3 rGoal = goal + new Vector3(0.08f, 0f, 0f);
-                    Vector3 lGoal = goal + new Vector3(-0.08f, 0f, 0f);
-                    targetPos = Vector3.Lerp(_rightBasePos, rGoal, reach01) + dipOffset;
-                    leftPos = Vector3.Lerp(leftHome, lGoal, reach01) + dipOffset;
-                    float pitch = Mathf.Lerp(6f, 22f, reach01) + open01 * 12f + grabDip01 * 18f;
-                    targetRot = Quaternion.Euler(pitch, -12f * reach01, grabDip01 * 8f);
-                    leftRot = Quaternion.Euler(pitch, 12f * reach01, -grabDip01 * 8f);
-                    rightOpen01 = open01;
-                    leftOpen01 = open01;
+                    Vector3 rGoal = goal + new Vector3(0.075f, 0f, 0f);
+                    Vector3 lGoal = goal + new Vector3(-0.075f, 0f, 0f);
+                    targetPos = Vector3.LerpUnclamped(_rightBasePos, rGoal, reach) + press;
+                    leftPos = Vector3.LerpUnclamped(leftHome, lGoal, reach) + press;
+                    targetRot = Quaternion.Euler(rm.pitchDeg, yaw, rm.rollDeg);
+                    leftRot = Quaternion.Euler(rm.pitchDeg, -yaw, -rm.rollDeg);
+                    rightOpen01 = rm.open01;
+                    leftOpen01 = rm.open01;
                     directRightGrab = true;
                     directLeftGrab = true;
                 }
                 else
                 {
                     bool useRight = !leftShown || _activeHandRight;
-                    Vector3 startP = useRight ? _rightBasePos : leftHome;
-                    Vector3 p = Vector3.Lerp(startP, goal, reach01) + dipOffset;
-                    float pitch = Mathf.Lerp(6f, 22f, reach01) + open01 * 12f + grabDip01 * 18f;
                     float side = useRight ? 1f : -1f;
-                    Quaternion rot = Quaternion.Euler(pitch, -side * 12f * reach01, side * grabDip01 * 8f);
+                    Vector3 startP = useRight ? _rightBasePos : leftHome;
+                    Vector3 handPos = Vector3.LerpUnclamped(startP, goal, reach) + press;
+                    Quaternion rot = Quaternion.Euler(rm.pitchDeg, side * yaw, side * rm.rollDeg);
                     if (useRight)
                     {
-                        targetPos = p;
+                        targetPos = handPos;
                         targetRot = rot;
-                        rightOpen01 = open01;
+                        rightOpen01 = rm.open01;
                         directRightGrab = true;
                     }
                     else
                     {
-                        leftPos = p;
+                        leftPos = handPos;
                         leftRot = rot;
-                        leftOpen01 = open01;
+                        leftOpen01 = rm.open01;
                         directLeftGrab = true;
                     }
                 }
@@ -1644,13 +1753,22 @@ namespace TrashCleaner3D
 
             if (directRightGrab)
             {
+                // [v2.6] 한 프레임에 통째로 순간이동하지 않도록 속도만 제한 (발사 속도는 그대로 유지)
+                Vector3 cur = rightToolPivot.localPosition;
+                Vector3 step = targetPos - cur;
+                float maxStep = Mathf.Max(0.12f, 13f * Time.deltaTime);
+                float d = step.magnitude;
+                if (d > maxStep) targetPos = cur + step * (maxStep / d);
                 rightToolPivot.localPosition = targetPos;
                 rightToolPivot.localRotation = targetRot;
             }
             else
             {
-                rightToolPivot.localPosition = Vector3.Lerp(rightToolPivot.localPosition, targetPos, 22f * Time.deltaTime);
-                rightToolPivot.localRotation = Quaternion.Slerp(rightToolPivot.localRotation, targetRot, 22f * Time.deltaTime);
+                // [v2.6] 멀리 떨어진 상태(그랩팩을 놓았을 때)일수록 빠르게 되돌려 손이 휙 떨어져 보이지 않게
+                float distToTarget = (rightToolPivot.localPosition - targetPos).magnitude;
+                float follow = Mathf.Lerp(22f, 46f, Mathf.Clamp01(distToTarget * 0.9f));
+                rightToolPivot.localPosition = Vector3.Lerp(rightToolPivot.localPosition, targetPos, follow * Time.deltaTime);
+                rightToolPivot.localRotation = Quaternion.Slerp(rightToolPivot.localRotation, targetRot, follow * Time.deltaTime);
             }
 
             if (leftShown && _leftPivot != null)
