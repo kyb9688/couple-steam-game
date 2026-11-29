@@ -18,6 +18,8 @@ namespace TrashCleaner3D
         private AudioClip _pourClip;
         private AudioClip _zoneClearClip;
         private AudioClip _bigBurstClip;
+        private AudioClip _grabLaunchClip;
+        private AudioClip _grabSnapClip;
 
         // 도레미파솔: 연속 수거 시 한 칸씩 올라가는 음계 (C 장조 한 옥타브)
         private static readonly int[] ScaleSemitones = { 0, 2, 4, 5, 7, 9, 11, 12 };
@@ -40,6 +42,8 @@ namespace TrashCleaner3D
             _pourClip = MakePour(0.55f);
             _zoneClearClip = MakeChord(0.34f, new[] { 659.25f, 987.77f, 1318.51f }, 0.26f);
             _bigBurstClip = MakeBigBurst(0.42f);
+            _grabLaunchClip = MakeGrabLaunch(0.085f);
+            _grabSnapClip = MakeGrabSnap(0.095f);
         }
 
         // 연쇄 흡입·진공처럼 짧은 간격으로 수십 개가 들어올 때 소리가 겹쳐 찢어지지 않도록 최소 간격을 둔다.
@@ -78,6 +82,27 @@ namespace TrashCleaner3D
 
         /// <summary>v1.6 큰 봉투가 터질 때의 경쾌한 "팡!" — 낮은 타격음 + 밝은 파열 잡음.</summary>
         public void PlayBigBurst() { Play(_bigBurstClip, Random.Range(0.96f, 1.06f)); }
+
+        private float _lastGrabLaunchTime = -10f;
+        private float _lastGrabSnapTime = -10f;
+
+        /// <summary>[v2.7] 그랩팩 발사 시 압축공기 + 용수철 "쉭!" 효과음.</summary>
+        public void PlayGrabLaunch()
+        {
+            if (Time.time - _lastGrabLaunchTime < 0.09f) return;
+            _lastGrabLaunchTime = Time.time;
+            Play(_grabLaunchClip, Random.Range(0.95f, 1.08f));
+        }
+
+        /// <summary>[v2.7] 그랩팩 움켜쥠 순간의 "탁!" 클램프 스냅 (연속 콤보에 따라 피치 상승).</summary>
+        public void PlayGrabSnap(int combo)
+        {
+            if (Time.time - _lastGrabSnapTime < 0.055f) return;
+            _lastGrabSnapTime = Time.time;
+            int step = Mathf.Clamp(combo % 12, 0, 11);
+            float pitch = 0.94f + step * 0.032f + Random.Range(-0.02f, 0.02f);
+            Play(_grabSnapClip, Mathf.Clamp(pitch, 0.85f, 1.48f));
+        }
 
         private void Play(AudioClip clip, float pitch)
         {
@@ -192,6 +217,52 @@ namespace TrashCleaner3D
                 samples[i] = Random.Range(-1f, 1f) * env * amp;
             }
             var clip = AudioClip.Create("noise", len, 1, sr, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private static AudioClip MakeGrabLaunch(float duration)
+        {
+            int sr = 22050;
+            int len = Mathf.Max(1, Mathf.RoundToInt(sr * duration));
+            float[] samples = new float[len];
+            float phase = 0f;
+            float lp = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)len;
+                float env = Mathf.Sin(Mathf.PI * t) * Mathf.Pow(1f - t, 0.6f);
+                float freq = Mathf.Lerp(210f, 640f, t * t);
+                phase += 2f * Mathf.PI * freq / sr;
+                lp = Mathf.Lerp(lp, Random.Range(-1f, 1f), 0.35f);
+                float air = lp * 0.45f;
+                float spring = Mathf.Sin(phase) * 0.40f;
+                samples[i] = Mathf.Clamp((air + spring) * env * 0.65f, -1f, 1f);
+            }
+            var clip = AudioClip.Create("grab_launch", len, 1, sr, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private static AudioClip MakeGrabSnap(float duration)
+        {
+            int sr = 22050;
+            int len = Mathf.Max(1, Mathf.RoundToInt(sr * duration));
+            float[] samples = new float[len];
+            float phase = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)len;
+                float time = i / (float)sr;
+                // 짧은 기계식 "탁!" 클릭 + 경쾌한 상승 팝
+                float click = Mathf.Exp(-time * 85f) * Random.Range(-1f, 1f) * 0.65f;
+                float freq = Mathf.Lerp(320f, 880f, Mathf.Clamp01(t * 1.4f));
+                phase += 2f * Mathf.PI * freq / sr;
+                float body = Mathf.Sin(phase) * Mathf.Exp(-time * 28f) * 0.58f;
+                float sparkle = Mathf.Sin(2f * Mathf.PI * 1680f * time) * Mathf.Exp(-time * 40f) * 0.18f;
+                samples[i] = Mathf.Clamp((click + body + sparkle) * 0.72f, -1f, 1f);
+            }
+            var clip = AudioClip.Create("grab_snap", len, 1, sr, false);
             clip.SetData(samples, 0);
             return clip;
         }
