@@ -100,8 +100,12 @@ namespace TrashCleaner3D
         private bool _grabWasHolding;
         private float _grabShakeCooldown;
 
-        // ===== [v2.7] 맨손 그랩팩 전용 이펙트·콤보·런처 반동 =====
+        // ===== [v2.7~v3.0] 맨손 그랩팩 전용 이펙트·콤보·런처 반동 + 복제손 러쉬 + 촉매 시스템 =====
         private GrabPackFxController _grabFx;
+        private GrabPackCloneRush _cloneRush;
+        private CatalystTrashSystem _catalysts;
+        private Renderer _rightCoreGlow;
+        private Renderer _leftCoreGlow;
         private Vector3 _rightLauncherBasePos;
         private Vector3 _leftLauncherBasePos;
         private float _rightLauncherKick;
@@ -286,6 +290,10 @@ namespace TrashCleaner3D
             }
 
             if (_grabFx == null) _grabFx = GrabPackFxController.Create();
+            if (_cloneRush == null) _cloneRush = GrabPackCloneRush.Create();
+            if (_catalysts == null && manager != null) _catalysts = CatalystTrashSystem.Create(manager, _grabFx);
+            if (_rightCoreGlow == null && fistHandVisual != null) _rightCoreGlow = AttachPalmCoreGlow(fistHandVisual.transform);
+            if (_leftCoreGlow == null && _fistLeftCopy != null) _leftCoreGlow = AttachPalmCoreGlow(_fistLeftCopy.transform);
 
             if (_orbGunBuilt == null)
             {
@@ -612,6 +620,26 @@ namespace TrashCleaner3D
         }
 
         /// <summary>
+        /// [v3.0] 자율 청소 드론 편대 상시 독립 보조 유닛.
+        /// 주무기(그랩팩)를 대체하지 않고, 해금 시 로청처럼 공중에서 플레이어를 따라다니며 자동 수거한다.
+        /// </summary>
+        private void TickAutonomousDrone(float floorPlaneY)
+        {
+            if (manager == null || manager.trashSwarm == null || cameraTransform == null) return;
+            bool shouldRun = manager.HasBlackHole && (!manager.IsBinFull || manager.HasWhiteHole);
+            if (!shouldRun)
+            {
+                if (_blackHoleRig != null) { Destroy(_blackHoleRig.gameObject); _blackHoleRig = null; }
+                return;
+            }
+            if (_blackHoleRig == null)
+            {
+                _blackHoleRig = BlackHoleRig.Spawn(manager, manager.trashSwarm, cameraTransform.forward, transform.position);
+            }
+            _blackHoleRig.FollowPlayer(transform.position, cameraTransform.forward, floorPlaneY, Time.deltaTime);
+        }
+
+        /// <summary>
         /// [v2.0] 4티어 산업용 사이클론 청소기 / 5티어 자율 청소 드론 편대 + 직결 호스.
         /// 수거통 용량(IsBinFull)을 철저히 준수해 용량 초과 버그를 원천 차단한다.
         /// </summary>
@@ -828,23 +856,20 @@ namespace TrashCleaner3D
         private void UpdateToolVisuals()
         {
             bool isP2 = manager.Phase == GamePhase.Phase2_FloorMopping;
-            int tier = manager.ToolTier;
-            GearMode mode = manager.Mode;
-            bool gearGun = mode == GearMode.Orb || mode == GearMode.BlackHole;
 
-            if (fistHandVisual != null) fistHandVisual.SetActive(!isP2 && !gearGun && tier == 0);
-            if (tongsBroomVisual != null) tongsBroomVisual.SetActive(!isP2 && !gearGun && tier == 1);
-            if (vacuumVisual != null) vacuumVisual.SetActive(!isP2 && tier >= 2 && !gearGun);
+            // [v3.0] 주무기 = 그랩팩 맨손 1본 진화! 빗자루·청소기·사이클론·블랙홀 건 교체 비주얼은 영구 비활성화.
+            if (fistHandVisual != null) fistHandVisual.SetActive(!isP2);
+            if (tongsBroomVisual != null) tongsBroomVisual.SetActive(false);
+            if (vacuumVisual != null) vacuumVisual.SetActive(false);
             if (tissueVisual != null) tissueVisual.SetActive(isP2 && !manager.HasMopUnlocked);
             if (mopVisual != null) mopVisual.SetActive(isP2 && manager.HasMopUnlocked);
 
             EnsureGearVisuals();
-            if (_orbGunBuilt != null) _orbGunBuilt.SetActive(!isP2 && mode == GearMode.Orb);
-            if (_bhGunBuilt != null) _bhGunBuilt.SetActive(!isP2 && mode == GearMode.BlackHole);
+            if (_orbGunBuilt != null) _orbGunBuilt.SetActive(false);
+            if (_bhGunBuilt != null) _bhGunBuilt.SetActive(false);
 
-            // [v2.3] 그랩팩 고정 발사통(1티어 맨손) 및 양손 빨간 손바닥 표시
-            bool showGrabRight = !isP2 && mode == GearMode.Hand;
-            bool showLeft = !isP2 && manager.HasTwoHand && (mode == GearMode.Hand || mode == GearMode.Broom);
+            bool showGrabRight = !isP2;
+            bool showLeft = !isP2 && manager.HasTwoHand;
             if (_fistLeftCopy != null) _fistLeftCopy.SetActive(showLeft);
             if (_rightLauncher != null) _rightLauncher.gameObject.SetActive(showGrabRight);
             if (_leftLauncher != null) _leftLauncher.gameObject.SetActive(showGrabRight && showLeft);
@@ -856,8 +881,52 @@ namespace TrashCleaner3D
             if (_leftPivot != null && !showLeft)
                 _leftPivot.localPosition = new Vector3(-_rightBasePos.x, _rightBasePos.y - 0.25f, _rightBasePos.z - 0.05f);
 
-            // [v2.6] 손 모드가 아니면 손 회수 타이밍을 쓰레기 흡입에 쓰지 않는다
-            if (mode != GearMode.Hand && manager.trashSwarm != null) manager.trashSwarm.HandPullSeconds = 0f;
+            // [v3.0] 그랩팩 진화 티어별 손바닥 코어 발광 (Tier2 시안 전자석, Tier3 네온 퍼플, Tier4 황금 오버드라이브)
+            int evoTier = manager.GrabEvolutionTier;
+            UpdatePalmCoreGlow(_rightCoreGlow, showGrabRight && evoTier >= 2, evoTier);
+            UpdatePalmCoreGlow(_leftCoreGlow, showGrabRight && showLeft && evoTier >= 2, evoTier);
+
+            if (isP2 && manager.trashSwarm != null) manager.trashSwarm.HandPullSeconds = 0f;
+        }
+
+        private static Renderer AttachPalmCoreGlow(Transform handRoot)
+        {
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            Material mat = new Material(unlit);
+            Color c = new Color(0.24f, 0.92f, 1.0f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            mat.color = c;
+
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(go.GetComponent<Collider>());
+            go.name = "Palm_EvoCoreGlow";
+            go.transform.SetParent(handRoot, false);
+            go.transform.localPosition = new Vector3(0f, -0.032f, 0.050f);
+            go.transform.localScale = new Vector3(0.088f, 0.024f, 0.088f);
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.SetActive(false);
+            return r;
+        }
+
+        private static void UpdatePalmCoreGlow(Renderer r, bool show, int evoTier)
+        {
+            if (r == null) return;
+            if (r.gameObject.activeSelf != show) r.gameObject.SetActive(show);
+            if (!show) return;
+
+            Color c = evoTier >= 4 ? new Color(1.0f, 0.84f, 0.22f)
+                : evoTier >= 3 ? new Color(0.72f, 0.36f, 1.0f)
+                : new Color(0.22f, 0.92f, 1.0f);
+            float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 7.5f);
+            Color pc = c * pulse;
+            var mat = r.sharedMaterial;
+            if (mat != null)
+            {
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", pc);
+                mat.color = pc;
+            }
         }
 
         private void UpdateCameraEffects()
@@ -1256,11 +1325,8 @@ namespace TrashCleaner3D
                     }
                 }
 
-                if (manager.Mode == GearMode.Orb || manager.Mode == GearMode.BlackHole)
-                {
-                    HandleGearMode(lmbHeld, floorPlaneY);
-                    return;
-                }
+                // [v3.0] 자율 청소 드론 편대는 주무기(그랩팩)를 대체하지 않고, 로청처럼 상시 독립 보조 유닛으로 작동!
+                TickAutonomousDrone(floorPlaneY);
 
                 _hasReachTarget = false;
                 if (manager.trashSwarm != null && hasAimPoint && !binBlocked)
@@ -1286,13 +1352,10 @@ namespace TrashCleaner3D
                     EnsureSuckTarget();
                     Transform dest = _suckTarget != null ? _suckTarget : rightToolPivot;
 
-                    // [v2.6] 그랩팩 한 주기 = 뻗기→펴기→쥐기→당기기. 쓰레기는 '쥐는 순간' 손끝으로
-                    // 딸려와 회수되는 동안 손과 함께 런처까지 끌려간다(순간이동·빈손 회수 방지).
+                    // [v3.0] 그랩팩 단일 주무기: 항상 회수 구간 길이에 맞춰 쓰레기가 손과 함께 끌려온다!
                     if (manager.trashSwarm != null)
                     {
-                        manager.trashSwarm.HandPullSeconds = manager.Mode == GearMode.Hand
-                            ? ManagerGrabCycleSeconds * GrabPhasePullEnd
-                            : 0f;
+                        manager.trashSwarm.HandPullSeconds = ManagerGrabCycleSeconds * GrabPhasePullEnd;
                     }
 
                     int picked = manager.trashSwarm.TickHoldChargeAndPull(
@@ -1310,78 +1373,75 @@ namespace TrashCleaner3D
                     if (lmbHeld && AimIsSwarmNear)
                     {
                         _isHoldingTrashNow = true;
-                        if (manager.ToolTier >= 2) _isVacuumingNow = true;
-
                         float charge01 = manager.trashSwarm.MaxSelectedCharge01;
                         if (charge01 > 0.01f) AimProgress01 = charge01;
+                    }
+
+                    // [v3.0] 다중 복제 그랩팩 러쉬 (Tier 2+ 조준 구역 주변 허공에서 복제손 동시 출격!)
+                    if (_cloneRush != null)
+                    {
+                        _cloneRush.TickRush(manager, _grabFx, _catalysts, aimPoint, dest.position, lmbHeld && AimIsSwarmNear, Time.deltaTime);
                     }
 
                     if (didCrit) manager.SpawnFloatingText(fxPos + Vector3.up * 0.25f, "CRIT ×2!", new Color(1f, 0.88f, 0.22f), 0.9f);
                     if (didChain) manager.SpawnFloatingText(fxPos + Vector3.up * 0.45f, "CHAIN!", new Color(1f, 0.56f, 0.22f), 0.9f);
 
-                    if (picked > 0 && manager.ToolTier < 2 && _punchTimer <= 0f)
+                    if (picked > 0 && _punchTimer <= 0f)
                     {
-                        if (manager.Mode == GearMode.Hand)
+                        // [v3.0] 촉매 쓰레기(배터리 감전 / 폐자석 / 부탄 스프레이) 기폭 체크!
+                        if (_catalysts != null) _catalysts.TryDetonateNear(fxPos, 0.95f, dest.position);
+
+                        // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
+                        // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
+                        _grabFirstCycle = false;
+                        _grabClock = 0f;
+
+                        // [v2.7] 맨손 줍기 전용 콤보 + 충격파/스파크 버스트 + 클램프 스냅 SFX + 런처 펌핑!
+                        _handGrabCombo = _handComboTimer > 0f ? (_handGrabCombo + 1) : 1;
+                        _handComboTimer = 2.4f;
+                        bool leftActive = _leftPivot != null && _fistLeftCopy != null && _fistLeftCopy.activeSelf;
+                        bool bothNow = leftActive && manager.AutoGrabPerTick >= 2;
+                        bool usedRight = !leftActive || _activeHandRight;
+
+                        if (_grabFx != null)
                         {
-                            // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
-                            // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
-                            _grabFirstCycle = false;
-                            _grabClock = 0f;
-
-                            // [v2.7] 맨손 줍기 전용 콤보 + 충격파/스파크 버스트 + 클램프 스냅 SFX + 런처 펌핑!
-                            _handGrabCombo = _handComboTimer > 0f ? (_handGrabCombo + 1) : 1;
-                            _handComboTimer = 2.4f;
-                            bool leftActive = _leftPivot != null && _fistLeftCopy != null && _fistLeftCopy.activeSelf;
-                            bool bothNow = leftActive && manager.AutoGrabPerTick >= 2;
-                            bool usedRight = !leftActive || _activeHandRight;
-
-                            if (_grabFx != null)
-                            {
-                                _grabFx.SpawnGrabBurst(fxPos, usedRight, _handGrabCombo, didCrit, didChain);
-                                if (bothNow) _grabFx.SpawnGrabBurst(fxPos + cameraTransform.right * -0.14f, false, _handGrabCombo, false, false);
-                            }
-                            if (manager.sfx != null) manager.sfx.PlayGrabSnap(_handGrabCombo);
-
-                            if (bothNow) { _rightLauncherKick = 0.60f; _leftLauncherKick = 0.60f; }
-                            else if (usedRight) _rightLauncherKick = 0.60f;
-                            else _leftLauncherKick = 0.60f;
-
-                            if (_handGrabCombo >= 5 && _handGrabCombo % 5 == 0)
-                            {
-                                Color cCol = GrabPackFxController.GetComboColor(usedRight, _handGrabCombo, true);
-                                manager.SpawnFloatingText(fxPos + Vector3.up * 0.34f, $"{_handGrabCombo} COMBO!", cCol, 0.85f);
-                            }
-
-                            if (manager.HasTwoHand && manager.AutoGrabPerTick < 2)
-                                _activeHandRight = !_activeHandRight;
-                            _pullBackTimer = 0f;
-                            _grabSwingTimer = 0f;
-
-                            // 움켜쥔 순간의 짧은 "탁" — 굼뜬 초반(사이클이 긴 단계)에만 손맛을 보태고,
-                            // 후반처럼 초당 여러 개를 쓸어담을 때는 화면이 계속 떨리지 않게 생략한다.
-                            if (_grabShakeCooldown <= 0f && manager.EffectiveHoldDuration >= 0.30f)
-                            {
-                                _grabShakeCooldown = 0.16f;
-                                AddCameraShake(0.0055f, 0.09f);
-                            }
+                            _grabFx.SpawnGrabBurst(fxPos, usedRight, _handGrabCombo, didCrit, didChain);
+                            if (bothNow) _grabFx.SpawnGrabBurst(fxPos + cameraTransform.right * -0.14f, false, _handGrabCombo, false, false);
                         }
-                        else
+                        if (manager.sfx != null) manager.sfx.PlayGrabSnap(_handGrabCombo);
+
+                        if (bothNow) { _rightLauncherKick = 0.60f; _leftLauncherKick = 0.60f; }
+                        else if (usedRight) _rightLauncherKick = 0.60f;
+                        else _leftLauncherKick = 0.60f;
+
+                        if (_handGrabCombo >= 5 && _handGrabCombo % 5 == 0)
                         {
-                            _pullBackDur = Mathf.Clamp(manager.EffectiveHoldDuration * 0.26f, 0.12f, 0.22f);
-                            _pullBackTimer = _pullBackDur;
-                            _pullWithRight = manager.HasTwoHand ? _activeHandRight : true;
-                            _pullBothHands = manager.HasTwoHand && picked >= 2;
-                            _pullStartLocal = _hasReachTarget ? _reachTargetLocal
-                                : (_pullWithRight ? rightToolPivot.localPosition : (_leftPivot != null ? _leftPivot.localPosition : rightToolPivot.localPosition));
-                            if (manager.HasTwoHand && !_pullBothHands)
-                                _activeHandRight = !_activeHandRight;
-                            _grabSwingTimer = 0f;
+                            Color cCol = GrabPackFxController.GetComboColor(usedRight, _handGrabCombo, true);
+                            manager.SpawnFloatingText(fxPos + Vector3.up * 0.34f, $"{_handGrabCombo} COMBO!", cCol, 0.85f);
+                        }
+
+                        if (manager.HasTwoHand && manager.AutoGrabPerTick < 2)
+                            _activeHandRight = !_activeHandRight;
+                        _pullBackTimer = 0f;
+                        _grabSwingTimer = 0f;
+
+                        // 움켜쥔 순간의 짧은 "탁" — 굼뜬 초반(사이클이 긴 단계)에만 손맛을 보태고,
+                        // 후반처럼 초당 여러 개를 쓸어담을 때는 화면이 계속 떨리지 않게 생략한다.
+                        if (_grabShakeCooldown <= 0f && manager.EffectiveHoldDuration >= 0.30f)
+                        {
+                            _grabShakeCooldown = 0.16f;
+                            AddCameraShake(0.0055f, 0.09f);
                         }
                     }
                 }
                 else
                 {
                     ClearSwarmSelection();
+                    if (_cloneRush != null)
+                    {
+                        Vector3 fallbackPt = cameraTransform.position + cameraTransform.forward * 2f;
+                        _cloneRush.TickRush(manager, _grabFx, _catalysts, fallbackPt, transform.position, false, Time.deltaTime);
+                    }
                 }
             }
             // ===== PHASE 2: 밀대/걸레 바닥 닦기 & CCTV 거품 무력화 =====
@@ -1583,7 +1643,7 @@ namespace TrashCleaner3D
             if (_handComboTimer <= 0f) _handGrabCombo = 0;
             _rightLauncherKick = Mathf.MoveTowards(_rightLauncherKick, 0f, 5.8f * Time.deltaTime);
             _leftLauncherKick = Mathf.MoveTowards(_leftLauncherKick, 0f, 5.8f * Time.deltaTime);
-            bool grabbingNow = _isHoldingTrashNow && manager.Mode == GearMode.Hand;
+            bool grabbingNow = _isHoldingTrashNow && manager.Phase == GamePhase.Phase1_TrashRemoval;
             if (!grabbingNow) _lastGrabPhaseBucket = -1;
             if (grabbingNow && !_grabWasHolding)
             {
@@ -1666,7 +1726,7 @@ namespace TrashCleaner3D
                 targetPos += new Vector3(-0.20f * t, -0.11f * t, 0.20f * t);
                 targetRot = Quaternion.Euler(26f * t, -30f * t, 14f * t);
             }
-            else if (_isHoldingTrashNow && manager.Mode == GearMode.Hand)
+            else if (_isHoldingTrashNow && manager.Phase == GamePhase.Phase1_TrashRemoval)
             {
                 // [v2.6] 한 주기 = 발사 → 손바닥 활짝 → 움켜쥐기 → 장력 회수.
                 // 회수는 '방금 움켜쥔 쓰레기'를 손에 문 채 런처로 끌고 오는 구간이라 빈손으로 돌아오지 않는다.
@@ -1855,8 +1915,8 @@ namespace TrashCleaner3D
             if (_rightHandPose != null) _rightHandPose.SetOpen01(rightOpen01);
             if (_leftHandPose != null) _leftHandPose.SetOpen01(leftOpen01);
 
-            // [v2.7] 발사통 반동 킥 & 스케일 펀치 + 검은 케이블 실시간 연결 + 회수 에너지 구슬!
-            bool grabActive = manager.Phase == GamePhase.Phase1_TrashRemoval && manager.Mode == GearMode.Hand;
+            // [v3.0] 그랩팩 단일 주무기: Phase 1에서는 항상 발사통 반동 + 검은 케이블 + 회수 에너지 구슬 활성!
+            bool grabActive = manager.Phase == GamePhase.Phase1_TrashRemoval;
             if (_rightLauncher != null && _rightWire != null)
             {
                 _rightLauncher.localPosition = _rightLauncherBasePos + new Vector3(0f, 0f, -0.048f * _rightLauncherKick);

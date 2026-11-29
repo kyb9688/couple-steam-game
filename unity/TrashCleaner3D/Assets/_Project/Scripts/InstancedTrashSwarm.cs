@@ -1630,6 +1630,116 @@ namespace TrashCleaner3D
             return c;
         }
 
+        /// <summary>
+        /// [v3.0] 복제 그랩팩 러쉬 & 촉매 쓰레기(배터리 감전 / 스프레이 폭발)용 반경 즉시 수거.
+        /// 수거통 용량을 철저히 준수하며, 수거된 각 쓰레기의 월드 좌표를 outPositions에 채운다.
+        /// </summary>
+        public int CollectBurstAround(Vector3 center, float radius, int maxCount, Vector3 destPos, bool critBonus, List<Vector3> outPositions = null)
+        {
+            if (maxCount <= 0 || _unitCount == 0) return 0;
+            bool unlimited = manager != null && manager.HasWhiteHole;
+            int binSpace = unlimited ? maxCount : (manager != null ? Mathf.Max(0, manager.BinCapacity - manager.CollectingCount) : maxCount);
+            if (binSpace <= 0) return 0;
+
+            int budget = Mathf.Min(maxCount, binSpace);
+            int taken = 0;
+            float rSq = radius * radius;
+            int band = FloorBandForY(center.y);
+            int minCx = Mathf.FloorToInt(center.x - radius), maxCx = Mathf.FloorToInt(center.x + radius);
+            int minCz = Mathf.FloorToInt(center.z - radius), maxCz = Mathf.FloorToInt(center.z + radius);
+
+            for (int cx = minCx; cx <= maxCx && taken < budget; cx++)
+            {
+                for (int cz = minCz; cz <= maxCz && taken < budget; cz++)
+                {
+                    if (!_grid.TryGetValue(PackCell(cx, cz, band), out CellBucket bucket)) continue;
+                    List<int> list = bucket.exposed;
+                    for (int b = list.Count - 1; b >= 0 && taken < budget; b--)
+                    {
+                        int idx = list[b];
+                        if (_units[idx].state != 0) continue;
+                        Vector3 up = _units[idx].pos;
+                        Vector3 d = up - center;
+                        if (d.sqrMagnitude > rSq) continue;
+
+                        if (outPositions != null) outPositions.Add(up);
+                        StartUnitSuck(idx, 2, destPos, critBonus);
+                        taken++;
+                    }
+                }
+            }
+            return taken;
+        }
+
+        /// <summary>
+        /// [v3.0] 폐자석 촉매용: 반경 내 바닥 쓰레기를 center 주변 0.55m 안으로 와르르 끌어모은다.
+        /// </summary>
+        public int MagnetPullAround(Vector3 center, float radius, int maxCount)
+        {
+            if (maxCount <= 0 || _unitCount == 0) return 0;
+            int moved = 0;
+            float rSq = radius * radius;
+            int band = FloorBandForY(center.y);
+            int minCx = Mathf.FloorToInt(center.x - radius), maxCx = Mathf.FloorToInt(center.x + radius);
+            int minCz = Mathf.FloorToInt(center.z - radius), maxCz = Mathf.FloorToInt(center.z + radius);
+
+            _candidates.Clear();
+            for (int cx = minCx; cx <= maxCx; cx++)
+            {
+                for (int cz = minCz; cz <= maxCz; cz++)
+                {
+                    if (!_grid.TryGetValue(PackCell(cx, cz, band), out CellBucket bucket)) continue;
+                    List<int> list = bucket.exposed;
+                    for (int b = 0; b < list.Count; b++)
+                    {
+                        int idx = list[b];
+                        if (_units[idx].state != 0) continue;
+                        Vector3 d = _units[idx].pos - center;
+                        float dSq = d.sqrMagnitude;
+                        if (dSq > 0.30f && dSq <= rSq)
+                            _candidates.Add((idx, dSq));
+                    }
+                }
+            }
+
+            int limit = Mathf.Min(maxCount, _candidates.Count);
+            for (int i = 0; i < limit; i++)
+            {
+                int idx = _candidates[i].idx;
+                if (_units[idx].state != 0) continue;
+                Vector2 off = Random.insideUnitCircle * 0.52f;
+                Vector3 dst = new Vector3(center.x + off.x, center.y + 0.04f + (i % 4) * 0.05f, center.z + off.y);
+                RelocateStaticUnit(idx, dst);
+                moved++;
+            }
+            return moved;
+        }
+
+        /// <summary>
+        /// [v3.0] 촉매 쓰레기 배치용: 현재 바닥에 노출된 쓰레기 중 서로 minSpacing 이상 떨어진 좌표를 샘플링.
+        /// </summary>
+        public int SampleExposedTrashPositions(int count, float minSpacing, List<Vector3> results)
+        {
+            results.Clear();
+            if (_unitCount <= 0 || count <= 0) return 0;
+            float minSq = minSpacing * minSpacing;
+            int step = Mathf.Max(1, _unitCount / Mathf.Max(1, count * 14));
+            int offset = Random.Range(0, step);
+
+            for (int i = offset; i < _unitCount && results.Count < count; i += step)
+            {
+                if (_units[i].state != 0 || !_units[i].isExposed) continue;
+                Vector3 p = _units[i].pos;
+                bool tooClose = false;
+                for (int k = 0; k < results.Count; k++)
+                {
+                    if ((results[k] - p).sqrMagnitude < minSq) { tooClose = true; break; }
+                }
+                if (!tooClose) results.Add(p);
+            }
+            return results.Count;
+        }
+
         public void SetBlackHoles(Vector3[] centers, int count, float radius, float spin, float dps)
         {
             _bhCount = Mathf.Clamp(count, 0, 3);

@@ -214,21 +214,25 @@ namespace TrashCleaner3D
         public bool HasTwoHand => V18Sum(V18Effect.TwoHand) > 0f;
 
         public string CurrentToolName =>
-            HasBlackHole ? (HasWhiteHole ? "5단계 청소 드론 편대 · 직결 호스" : "5단계 자율 청소 드론 편대") :
-            HasOrbGun ? "4단계 산업용 사이클론 청소기" :
-            HasVacuum ? $"3단계 진공청소기 (속도 +{LvHold3})" :
-            HasBroom ? $"2단계 빗자루 (속도 +{LvHold2})" : "1단계 장갑 맨손";
+            HasBlackHole ? (HasWhiteHole ? "5단계 오버드라이브 그랩팩 · 직결 드론" : "5단계 오버드라이브 그랩팩 · 자율 드론") :
+            HasOrbGun ? "4단계 다중 복제 그랩팩 러쉬" :
+            HasVacuum ? $"3단계 전자석 흡입 그랩팩 (속도 +{LvHold3})" :
+            HasBroom ? $"2단계 가속 부스터 그랩팩 (속도 +{LvHold2})" : "1단계 그랩팩 맨손";
 
-        // ===== v2.0 장비 5단계 (맨손 → 빗자루 → 진공 → 산업용 사이클론 → 자율 청소 드론) =====
+        // ===== v3.0 그랩팩 단일 진화 5단계 (기본 → 가속 → 전자석 → 복제 러쉬 → 오버드라이브 + 상시 자율 드론) =====
         public bool HasOrbGun => V18Sum(V18Effect.OrbUnlock) > 0f || V18Sum(V18Effect.BhUnlock) > 0f;
         public bool HasBlackHole => V18Sum(V18Effect.BhUnlock) > 0f;
         public bool HasWhiteHole => V18Sum(V18Effect.WhUnlock) > 0f;
         public int GearTierIndex => HasBlackHole ? 3 : HasOrbGun ? 2 : HasVacuum ? 1 : 0;
-        /// <summary>[v2.0] HUD 아이콘용 짧은 장비 표기(깨짐 없는 기호).</summary>
-        public string ToolBadge => Mode == GearMode.BlackHole ? "★ 청소 드론"
-            : Mode == GearMode.Orb ? "★ 사이클론"
-            : Mode == GearMode.Vacuum ? "진공청소기"
-            : Mode == GearMode.Broom ? "빗자루" : "맨손";
+        /// <summary>[v3.0] 그랩팩 단일 진화 티어 (0=기본, 1=가속, 2=전자석, 3=복제러쉬, 4=오버드라이브).</summary>
+        public int GrabEvolutionTier => HasBlackHole ? 4 : HasOrbGun ? 3 : HasVacuum ? 2 : HasBroom ? 1 : 0;
+        /// <summary>[v3.0] 다중 복제 그랩팩 러쉬 동시 소환 손 개수 (Tier2=2, Tier3=6, Tier4=8~10).</summary>
+        public int CloneHandCount => HasBlackHole ? Mathf.Clamp(8 + BlackHoleCount, 8, 10) : HasOrbGun ? 6 : HasVacuum ? 2 : 0;
+        /// <summary>[v3.0] HUD 아이콘용 짧은 장비 표기(그랩팩 단일 진화).</summary>
+        public string ToolBadge => HasBlackHole ? "★ 오버드라이브 · 드론"
+            : HasOrbGun ? "★ 복제 그랩팩"
+            : HasVacuum ? "전자석 그랩팩"
+            : HasBroom ? "가속 그랩팩" : "그랩팩 맨손";
         public GearMode Mode => HasBlackHole ? GearMode.BlackHole : HasOrbGun ? GearMode.Orb
             : HasVacuum ? GearMode.Vacuum : HasBroom ? GearMode.Broom : GearMode.Hand;
 
