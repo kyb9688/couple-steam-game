@@ -94,7 +94,11 @@ namespace TrashCleaner3D
         OverheatCombo = 81,
         ActiveMagnet = 82,
         ActiveCloneRush = 83,
-        Count = 84
+        // [v3.5] 필드 특수 아이템 해금 (줍다 보면 확률로 맵에 등장!)
+        FieldButane = 84,
+        FieldGoldBag = 85,
+        FieldVoidCapsule = 86,
+        Count = 87
     }
 
     public class V18Node
@@ -205,6 +209,9 @@ namespace TrashCleaner3D
                 case V18Effect.OverheatCombo: return $"10콤보+ 오버히트 +{v * 100f:0.#}%";
                 case V18Effect.ActiveMagnet: return level > 0 ? "[Q] 자력 오버로드 해금 (18초)!" : "[Q] 자력 오버로드 잠김";
                 case V18Effect.ActiveCloneRush: return level > 0 ? "[G] 천수관음 폭주 해금 (25초)!" : "[G] 천수관음 폭주 잠김";
+                case V18Effect.FieldButane: return level > 0 ? "줍는 중 확률로 부탄가스통 등장 (광역 폭발)!" : "부탄가스통 잠김";
+                case V18Effect.FieldGoldBag: return level > 0 ? "줍는 중 확률로 황금봉투 등장 (10초 단가 ×3)!" : "황금봉투 잠김";
+                case V18Effect.FieldVoidCapsule: return level > 0 ? "줍는 중 확률로 시공캡슐 등장 (5초 소용돌이)!" : "시공캡슐 잠김";
                 default: return "";
             }
         }
@@ -225,7 +232,7 @@ namespace TrashCleaner3D
     /// </summary>
     public static class UpgradeTreeV18
     {
-        public const int MicroNodeCount = 88;
+        public const int MicroNodeCount = 91;
         public const int CoreNodeCount = 28;
         public const int TotalNodeCount = MicroNodeCount + CoreNodeCount;
         public const int BranchCount = 10;
@@ -401,6 +408,11 @@ namespace TrashCleaner3D
             N("grab_heat",    "오버히트 연사",  "패시브: 오버히트 연사",   "10콤보+ 속도·치명타 가속!",   6, 1, 4, 3, 18000,   2.20f, "fever_1_0",   1, false, V18Effect.OverheatCombo, 0.08f),
             N("act_magnet",   "★ [Q] 자력폭주", "★ 액티브 [Q]: 자력 오버로드","3초간 4.8m 끌어모아 한방 수거!",4, 0, 4, 1, 95000,   1.00f, "grab_mag",    1, true,  V18Effect.ActiveMagnet, 1.0f),
             N("act_clones",   "★ [G] 천수관음", "★ 액티브 [G]: 천수관음 폭주","5초간 복제손 12개 2배속 폭주!", 4, 1, 4, 1, 650000,  1.00f, "gear_0_0",    1, true,  V18Effect.ActiveCloneRush, 1.0f),
+
+            // [v3.5] 필드 특수 아이템 3종 해금 노드 (해금 후 줍다 보면 확률로 맵에 등장!)
+            N("field_butane", "★ 부탄가스통",   "★ 특템 해금: 부탄가스통",     "줍다 보면 부탄통 등장 → 대폭발!",  1, 1, 4, 1, 800,     1.00f, "bag_0_0",     1, true,  V18Effect.FieldButane, 1.0f),
+            N("field_gold",   "★ 황금봉투",     "★ 특템 해금: 황금 쓰레기봉투","줍다 보면 황금봉투 → 10초 단가×3!",9, 0, 4, 1, 6500,    1.00f, "bin_1_0",     1, true,  V18Effect.FieldGoldBag, 1.0f),
+            N("field_void",   "★ 시공캡슐",     "★ 특템 해금: 시공 진공 캡슐", "줍다 보면 시공캡슐 → 5초 소용돌이!",9, 1, 4, 1, 35000,   1.00f, "field_gold",  1, true,  V18Effect.FieldVoidCapsule, 1.0f),
         };
 
         private static Dictionary<string, V18Node> _index;

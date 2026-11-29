@@ -25,7 +25,10 @@ namespace TrashCleaner3D
             public GameObject root;
             public Transform visual;
             public Transform haloRing;
+            public Vector3 startPos;
             public Vector3 basePos;
+            public float popAge;
+            public float armDelay;
             public float phase;
             public bool detonated;
         }
@@ -58,8 +61,8 @@ namespace TrashCleaner3D
         private BoltFx[] _bolts;
         private int _boltCursor;
         private int _spawnedStage = -1;
-        private bool _waitingSpawn;
-        private float _retryTimer;
+        private int _pityCounter;
+        private readonly List<CatalystKind> _unlockedBuf = new List<CatalystKind>(3);
 
         private Mesh _ringMesh;
         private Material _unlitAdd;
@@ -171,41 +174,55 @@ namespace TrashCleaner3D
             _vortices.Clear();
         }
 
-        private void SpawnForCurrentStage()
+        /// <summary>
+        /// [v3.5] 쓰레기를 줍다 보면 해금된 필드 특수 아이템이 일정 확률(3.2% + 32회 천장)로 눈앞에 톡! 튀어나온다.
+        /// (스테이지 시작 시 멋대로 깔리지 않음 — 강화 노드에서 해금한 아이템만 등장!)
+        /// </summary>
+        public void OnPlayerPickedTrash(Vector3 pickPos, Vector3 camFwd)
         {
-            ClearNodes();
             if (_manager == null || _manager.trashSwarm == null) return;
+            _unlockedBuf.Clear();
+            if (_manager.HasFieldButane) _unlockedBuf.Add(CatalystKind.ButaneTank);
+            if (_manager.HasFieldGoldBag) _unlockedBuf.Add(CatalystKind.GoldBag);
+            if (_manager.HasFieldVoidCapsule) _unlockedBuf.Add(CatalystKind.VoidCapsule);
+            if (_unlockedBuf.Count == 0) return;
 
-            int stage = Mathf.Clamp(_manager.CurrentStage, 1, 7);
-            int butaneCount = stage == 1 ? 4 : 8;
-            int goldCount = stage == 1 ? 2 : 6;
-            int voidCount = stage >= 3 ? 6 : (stage == 2 ? 2 : 0);
-            int total = butaneCount + goldCount + voidCount;
+            int activeCount = 0;
+            for (int i = 0; i < _nodes.Count; i++)
+                if (!_nodes[i].detonated) activeCount++;
+            if (activeCount >= 3) return;
 
-            int sampled = _manager.trashSwarm.SampleExposedTrashPositions(total, 1.45f, _sampleBuf);
-            if (sampled <= 0)
-            {
-                _waitingSpawn = true;
-                return;
-            }
+            _pityCounter++;
+            if (_pityCounter < 32 && Random.value > 0.032f) return;
+            _pityCounter = 0;
 
-            _spawnedStage = stage;
-            _waitingSpawn = false;
+            CatalystKind kind = _unlockedBuf[Random.Range(0, _unlockedBuf.Count)];
+            Vector3 flatFwd = new Vector3(camFwd.x, 0f, camFwd.z);
+            if (flatFwd.sqrMagnitude < 0.01f) flatFwd = Vector3.forward;
+            flatFwd.Normalize();
+            Vector3 side = new Vector3(-flatFwd.z, 0f, flatFwd.x);
+            Vector3 landPos = pickPos + flatFwd * Random.Range(0.85f, 1.65f) + side * Random.Range(-0.85f, 0.85f);
+            landPos.y = pickPos.y + 0.18f;
 
-            for (int i = 0; i < sampled; i++)
-            {
-                CatalystKind kind = i < butaneCount ? CatalystKind.ButaneTank
-                    : i < butaneCount + goldCount ? CatalystKind.GoldBag
-                    : CatalystKind.VoidCapsule;
-                BuildCatalystNode(kind, _sampleBuf[i] + Vector3.up * 0.16f);
-            }
+            BuildCatalystNode(kind, pickPos + Vector3.up * 0.15f, landPos);
+
+            Color col = kind == CatalystKind.ButaneTank ? new Color(1f, 0.44f, 0.16f)
+                : kind == CatalystKind.GoldBag ? new Color(1f, 0.88f, 0.22f)
+                : new Color(0.80f, 0.42f, 1f);
+            string title = kind == CatalystKind.ButaneTank ? "★ 부탄가스통 출현!"
+                : kind == CatalystKind.GoldBag ? "★ 황금 쓰레기봉투 출현!"
+                : "★ 시공 진공 캡슐 출현!";
+
+            if (_fx != null) _fx.SpawnOpenPulse(landPos, true, 12);
+            if (_manager.sfx != null) _manager.sfx.PlayPop(1.38f);
+            _manager.ShowBigBanner(title, col, 1.8f);
         }
 
-        private void BuildCatalystNode(CatalystKind kind, Vector3 pos)
+        private void BuildCatalystNode(CatalystKind kind, Vector3 startPos, Vector3 landPos)
         {
             GameObject root = new GameObject($"FieldItem_{kind}");
             root.transform.SetParent(transform, false);
-            root.transform.position = pos;
+            root.transform.position = startPos;
 
             GameObject vis = new GameObject("Visual");
             vis.transform.SetParent(root.transform, false);
@@ -257,7 +274,10 @@ namespace TrashCleaner3D
                 root = root,
                 visual = vis.transform,
                 haloRing = ring.transform,
-                basePos = pos,
+                startPos = startPos,
+                basePos = landPos,
+                popAge = 0f,
+                armDelay = 0.65f,
                 phase = Random.Range(0f, Mathf.PI * 2f),
                 detonated = false
             });
@@ -285,7 +305,7 @@ namespace TrashCleaner3D
             for (int i = 0; i < _nodes.Count; i++)
             {
                 CatalystNode n = _nodes[i];
-                if (n.detonated) continue;
+                if (n.detonated || n.armDelay > 0f) continue;
                 Vector3 d = n.basePos - worldPos;
                 d.y *= 0.5f;
                 if (d.sqrMagnitude <= rSq)
@@ -304,6 +324,7 @@ namespace TrashCleaner3D
 
             Vector3 p = n.basePos;
             float tierBonus = 1f + _manager.GrabEvolutionTier * 0.16f;
+            var ctrl = FindFirstObjectByType<FirstPersonCleanerController>();
 
             if (n.kind == CatalystKind.ButaneTank)
             {
@@ -317,8 +338,9 @@ namespace TrashCleaner3D
                 for (int i = 0; i < _burstBuf.Count && i < 12; i++)
                     SpawnQuickBolt(p + Vector3.up * 0.12f, _burstBuf[i] + Vector3.up * 0.08f, fireCol);
                 if (_fx != null) _fx.SpawnGrabBurst(p, false, 15, true, true);
+                if (ctrl != null) ctrl.AddCameraShake(0.032f, 0.24f);
                 if (_manager.sfx != null) _manager.sfx.PlayBigBurst();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, $"💥 부탄 폭발 +{got}!", fireCol, 1.25f);
+                _manager.ShowBigBanner($"💥 부탄 대폭발! +{got}개 증발", fireCol, 2.4f);
             }
             else if (n.kind == CatalystKind.GoldBag)
             {
@@ -326,8 +348,9 @@ namespace TrashCleaner3D
                 _manager.TriggerGoldFever(10f);
                 Color goldCol = new Color(1.0f, 0.88f, 0.22f, 0.96f);
                 if (_fx != null) _fx.SpawnGrabBurst(p, true, 10, true, true);
+                if (ctrl != null) ctrl.AddCameraShake(0.018f, 0.16f);
                 if (_manager.sfx != null) _manager.sfx.PlayFanfare();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, "✨ 골드 피버 10초 (×3)!", goldCol, 1.35f);
+                _manager.ShowBigBanner("✨ 골드 피버 10초 발동! 모든 단가 ×3", goldCol, 2.6f);
             }
             else
             {
@@ -335,8 +358,9 @@ namespace TrashCleaner3D
                 SpawnVortexZone(p, 5.0f);
                 Color voidCol = new Color(0.76f, 0.36f, 1.0f, 0.96f);
                 if (_fx != null) _fx.SpawnGrabBurst(p, false, 14, true, false);
+                if (ctrl != null) ctrl.AddCameraShake(0.022f, 0.20f);
                 if (_manager.sfx != null) _manager.sfx.PlayUpgrade();
-                _manager.SpawnFloatingText(p + Vector3.up * 0.48f, "🌀 시공 소용돌이 5초!", voidCol, 1.25f);
+                _manager.ShowBigBanner("🌀 시공 소용돌이 5초! 반경 5m 집중", voidCol, 2.4f);
             }
         }
 
@@ -398,18 +422,11 @@ namespace TrashCleaner3D
             float dt = Time.deltaTime;
 
             int curStage = Mathf.Clamp(_manager.CurrentStage, 1, 7);
-            if (_manager.Phase == GamePhase.Phase1_TrashRemoval)
+            if (_spawnedStage != curStage)
             {
-                if (_spawnedStage != curStage || _waitingSpawn)
-                {
-                    _retryTimer -= dt;
-                    if (_retryTimer <= 0f)
-                    {
-                        _retryTimer = 0.5f;
-                        if (_manager.trashSwarm != null && !_manager.trashSwarm.SpawnInProgress)
-                            SpawnForCurrentStage();
-                    }
-                }
+                _spawnedStage = curStage;
+                _pityCounter = 0;
+                ClearNodes();
             }
 
             float now = Time.time;
@@ -417,12 +434,25 @@ namespace TrashCleaner3D
             {
                 CatalystNode n = _nodes[i];
                 if (n.detonated || n.visual == null) continue;
+                if (n.armDelay > 0f) n.armDelay = Mathf.Max(0f, n.armDelay - dt);
+                if (n.popAge < 0.35f)
+                {
+                    n.popAge = Mathf.Min(0.35f, n.popAge + dt);
+                    float u = n.popAge / 0.35f;
+                    Vector3 cur = Vector3.Lerp(n.startPos, n.basePos, u);
+                    cur.y += Mathf.Sin(u * Mathf.PI) * 0.65f;
+                    n.root.transform.position = cur;
+                }
+                else
+                {
+                    n.root.transform.position = n.basePos;
+                }
                 float bob = Mathf.Sin(now * 3.4f + n.phase) * 0.055f;
                 n.visual.localPosition = new Vector3(0f, bob, 0f);
-                n.visual.Rotate(0f, 85f * dt, 0f, Space.World);
+                n.visual.Rotate(0f, 95f * dt, 0f, Space.World);
                 if (n.haloRing != null)
                 {
-                    float sc = 0.30f + 0.08f * Mathf.Sin(now * 5.2f + n.phase);
+                    float sc = 0.32f + 0.09f * Mathf.Sin(now * 5.2f + n.phase);
                     n.haloRing.localScale = new Vector3(sc, 1f, sc);
                 }
             }

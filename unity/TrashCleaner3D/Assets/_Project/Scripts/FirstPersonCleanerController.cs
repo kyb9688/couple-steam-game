@@ -1357,8 +1357,12 @@ namespace TrashCleaner3D
 
                     if (picked > 0 && _punchTimer <= 0f)
                     {
-                        // [v3.3] 필드 특수 아이템 기폭 + 무기 확률 스킬 5종(내부 쿨타임 0.40초)
-                        if (_catalysts != null) _catalysts.TryDetonateNear(fxPos, 0.95f, dest.position);
+                        // [v3.5] 필드 특수 아이템 기폭 + 수거 확률로 눈앞 스폰 + 무기 확률 스킬 5종
+                        if (_catalysts != null)
+                        {
+                            _catalysts.TryDetonateNear(fxPos, 1.05f, dest.position);
+                            _catalysts.OnPlayerPickedTrash(fxPos, cameraTransform.forward);
+                        }
                         TryTriggerGrabProcSkills(fxPos, dest.position);
 
                         // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려

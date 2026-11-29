@@ -480,6 +480,7 @@ namespace TrashCleaner3D
             // ===== 4. 하단 중앙: 미니멀 다크 수거통 게이지 + [1][2] 슬롯 =====
             DrawBottomBinAndVehicleBar(w, h, botSafe);
             DrawVehicleCompass(w, h, botSafe);
+            DrawBigEventBanner(w, h);
 
             // ===== 5. [v2.5] 7단계 대저택 전용 설비/장비 스트립 =====
             if (manager.IsMansionStage) DrawMansionStrip(w, h, sideX, topY);
@@ -575,6 +576,40 @@ namespace TrashCleaner3D
             GUI.color = new Color(0.26f, 0.21f, 0.15f);
             GUI.Label(new Rect(cx - 10f, cy - 11f, 62f, 22f), $"차량 {dist:0}m", _nodeSubStyle);
             GUI.color = Color.white;
+        }
+
+        private GUIStyle _bigBannerStyle;
+
+        /// <summary>[v3.5] 필드 특수 아이템 등장/기폭 시 상단 중앙에 뜨는 큼지막한 고가독성 배너.</summary>
+        private void DrawBigEventBanner(float w, float h)
+        {
+            if (manager == null || manager.BigBannerTimer <= 0f || string.IsNullOrEmpty(manager.BigBannerText)) return;
+            if (_bigBannerStyle == null)
+            {
+                _bigBannerStyle = new GUIStyle(_lightCenter)
+                {
+                    fontSize = 22,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+            }
+
+            float u = Mathf.Clamp01(manager.BigBannerTimer / Mathf.Max(0.2f, manager.BigBannerDuration));
+            float alpha = u < 0.25f ? (u / 0.25f) : (u > 0.90f ? (1f - u) / 0.10f : 1f);
+            float bw = Mathf.Clamp(w * 0.44f, 360f, 540f);
+            float bh = 50f;
+            float bx = Mathf.Round((w - bw) * 0.5f);
+            float by = 78f;
+
+            Color prev = GUI.color;
+            Color bg = new Color(0.06f, 0.08f, 0.12f, 0.88f * alpha);
+            Color bd = manager.BigBannerColor;
+            bd.a = alpha;
+            DrawBorderedBox(new Rect(bx, by, bw, bh), bg, bd, 2);
+
+            GUI.color = new Color(1f, 0.98f, 0.92f, alpha);
+            GUI.Label(new Rect(bx + 10f, by, bw - 20f, bh), manager.BigBannerText, _bigBannerStyle);
+            GUI.color = prev;
         }
 
         private void DrawBottomBinAndVehicleBar(float w, float h, float botSafe)

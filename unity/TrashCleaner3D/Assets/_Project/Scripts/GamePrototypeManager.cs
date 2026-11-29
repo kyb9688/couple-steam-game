@@ -241,8 +241,24 @@ namespace TrashCleaner3D
         public float OverheatCritBonus => OverheatActive ? Mathf.Clamp(V18Sum(V18Effect.OverheatCombo) * 0.75f, 0f, 0.18f) : 0f;
         public bool HasActiveMagnet => V18Sum(V18Effect.ActiveMagnet) > 0f;
         public bool HasActiveCloneRush => V18Sum(V18Effect.ActiveCloneRush) > 0f;
+        public bool HasFieldButane => V18Sum(V18Effect.FieldButane) > 0f;
+        public bool HasFieldGoldBag => V18Sum(V18Effect.FieldGoldBag) > 0f;
+        public bool HasFieldVoidCapsule => V18Sum(V18Effect.FieldVoidCapsule) > 0f;
         public float GoldFeverTimer { get; private set; }
         public void TriggerGoldFever(float seconds) { GoldFeverTimer = Mathf.Max(GoldFeverTimer, seconds); }
+
+        // [v3.5] 특수 아이템 기폭/등장 시 화면 상단 중앙 대형 이벤트 배너
+        public string BigBannerText { get; private set; } = "";
+        public Color BigBannerColor { get; private set; } = Color.white;
+        public float BigBannerTimer { get; private set; }
+        public float BigBannerDuration { get; private set; } = 2.2f;
+        public void ShowBigBanner(string text, Color color, float duration = 2.2f)
+        {
+            BigBannerText = text;
+            BigBannerColor = color;
+            BigBannerDuration = Mathf.Max(0.5f, duration);
+            BigBannerTimer = BigBannerDuration;
+        }
 
         /// <summary>[v3.3] 압축 그립 발동 시 수거통 칸은 1칸만 쓰고, 압축된 추가 쓰레기 가치(+35%)만 정산금에 보태준다.</summary>
         public void AddCompactCubeBonus(int extraItems)
@@ -1087,6 +1103,7 @@ namespace TrashCleaner3D
             if (_remoteSettleCooldown > 0f) _remoteSettleCooldown -= dt;
             if (TrustBuffTimer > 0f) TrustBuffTimer = Mathf.Max(0f, TrustBuffTimer - dt);
             if (GoldFeverTimer > 0f) GoldFeverTimer = Mathf.Max(0f, GoldFeverTimer - dt);
+            if (BigBannerTimer > 0f) BigBannerTimer = Mathf.Max(0f, BigBannerTimer - dt);
 
             // [v2.3] 쓰레기통/차량 투입 시 뚜껑 경첩 열림 → 스르륵 닫힘 애니메이션!
             if (_lidOpenTimer > 0f) _lidOpenTimer = Mathf.Max(0f, _lidOpenTimer - dt);
