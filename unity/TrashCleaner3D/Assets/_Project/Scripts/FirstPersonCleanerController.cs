@@ -128,32 +128,11 @@ namespace TrashCleaner3D
         public float ActiveCloneCooldown => _activeCloneCd;
         public float ActiveCloneRemaining => _activeCloneDur;
         public int HandGrabCombo => _handGrabCombo;
-        private GameObject _orbGunBuilt;
-        private GameObject _bhGunBuilt;
-        private GarbageOrbProjectile _orbProjectile;
         private BlackHoleRig _blackHoleRig;
-        private float _beatT = 9f;             // 4박자 모션 시작 후 경과
-        private float _beatDur = 0.36f;
-        private bool _beatRight = true;
-        private static readonly Vector3[] BeatPos =
-        {
-            new Vector3(0f, 0.02f, 0.26f),    // 뻗기
-            new Vector3(0f, -0.02f, 0.31f),   // 집기
-            new Vector3(-0.10f, -0.10f, 0.07f), // 당기기
-            new Vector3(0.05f, -0.16f, -0.13f)  // 넣기
-        };
-        private static readonly Vector3[] BeatEul =
-        {
-            new Vector3(8f, 0f, 0f), new Vector3(27f, -10f, 0f),
-            new Vector3(39f, -21f, 6f), new Vector3(-6f, 22f, -8f)
-        };
-
-        public bool OrbCharging => _orbProjectile != null;
-        public int OrbAbsorbedCount => _orbProjectile != null ? _orbProjectile.Absorbed : 0;
         public bool BlackHoleDeployed => _blackHoleRig != null;
+        private readonly RaycastHit[] _rayHitBuf = new RaycastHit[32];
 
-        // v1.3 (요청 #9): 쓰레기가 빨려 들어올 목적지 = 실제 1인칭 손/노즐 끝.
-        //   우측 도구 피벗의 자식으로 두어 수납·흡입 애니메이션을 그대로 따라간다.
+        // v1.3 (요청 #9): 쓰레기가 빨려 들어올 목적지 = 실제 1인칭 손 끝.
         private Transform _suckTarget;
 
         // v1.2: 카메라 흔들림은 '로컬 포지션 오프셋'만 쓴다 (회전 멀미 없이 짧고 묵직하게)
@@ -163,8 +142,6 @@ namespace TrashCleaner3D
         private float _shakeTime;
         private float _shakeSeed;
 
-        // v1.2: 진공청소기 노즐 앞 흡입 소용돌이
-        private VacuumSuctionVortex _vacuumVortex;
         private float _punchTimer;
         private float _grabSwingTimer;
         private float _scrubMotionWeight;
@@ -223,26 +200,12 @@ namespace TrashCleaner3D
         {
             if (manager == null) manager = FindFirstObjectByType<GamePrototypeManager>();
             if (manager != null) mouseSensitivity = manager.MouseSensitivity;
-            EnsureVacuumVortex();
             EnsureGearVisuals();
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (!GamePrototypeManager.UiCursorFree &&
                 (manager == null || manager.Phase == GamePhase.Phase1_TrashRemoval || manager.Phase == GamePhase.Phase2_FloorMopping))
                 LockCursorStrict();
 #endif
-        }
-
-        /// <summary>
-        /// 진공 노즐 비주얼이 준비돼 있으면 그 입구에 흡입 소용돌이를 한 번만 붙인다.
-        /// (씬을 다시 빌드하지 않아도 런타임에 항상 생기도록 컨트롤러가 직접 만든다)
-        /// </summary>
-        private void EnsureVacuumVortex()
-        {
-            if (_vacuumVortex != null || vacuumVisual == null) return;
-            _vacuumVortex = VacuumSuctionVortex.Attach(
-                vacuumVisual.transform,
-                new Vector3(0f, -0.17f, 0.60f),
-                Quaternion.Euler(14f, 0f, 0f));
         }
 
         /// <summary>
@@ -308,17 +271,6 @@ namespace TrashCleaner3D
             if (_catalysts == null && manager != null) _catalysts = CatalystTrashSystem.Create(manager, _grabFx);
             if (_rightCoreGlow == null && fistHandVisual != null) _rightCoreGlow = AttachPalmCoreGlow(fistHandVisual.transform);
             if (_leftCoreGlow == null && _fistLeftCopy != null) _leftCoreGlow = AttachPalmCoreGlow(_fistLeftCopy.transform);
-
-            if (_orbGunBuilt == null)
-            {
-                _orbGunBuilt = orbGunVisual != null ? orbGunVisual
-                    : BuildGunVisual("Visual_OrbBeamGun", new Color(0.20f, 0.94f, 0.86f), 0.0f);
-            }
-            if (_bhGunBuilt == null)
-            {
-                _bhGunBuilt = blackHoleGunVisual != null ? blackHoleGunVisual
-                    : BuildGunVisual("Visual_BlackHoleGun", new Color(0.56f, 0.34f, 1.0f), 0.12f);
-            }
         }
 
         /// <summary>[v2.3] 화면 하단에 고정되는 Poppy Playtime 스타일 노란 그랩팩 발사통.</summary>
@@ -402,66 +354,6 @@ namespace TrashCleaner3D
             wire.localScale = new Vector3(0.024f, dist * 0.5f, 0.024f);
         }
 
-        /// <summary>프리미티브만으로 만드는 장비 건 실루엣(손잡이 + 몸통 + 총구 + 발광 코어).</summary>
-        private GameObject BuildGunVisual(string name, Color glow, float tiltDeg)
-        {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material body = new Material(sh);
-            if (body.HasProperty("_BaseColor")) body.SetColor("_BaseColor", new Color(0.16f, 0.17f, 0.20f));
-            body.color = new Color(0.16f, 0.17f, 0.20f);
-            if (body.HasProperty("_Smoothness")) body.SetFloat("_Smoothness", 0.7f);
-            Material emit = new Material(sh);
-            if (emit.HasProperty("_BaseColor")) emit.SetColor("_BaseColor", glow);
-            emit.color = glow;
-            if (emit.HasProperty("_EmissionColor"))
-            {
-                emit.SetColor("_EmissionColor", glow * 1.8f);
-                emit.EnableKeyword("_EMISSION");
-            }
-
-            GameObject root = new GameObject(name);
-            root.transform.SetParent(rightToolPivot, false);
-            root.transform.localPosition = new Vector3(0f, 0f, 0.05f);
-            root.transform.localRotation = Quaternion.Euler(tiltDeg, 0f, 0f);
-
-            GameObject bodyObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(bodyObj.GetComponent<Collider>());
-            bodyObj.name = "GunBody";
-            bodyObj.transform.SetParent(root.transform, false);
-            bodyObj.transform.localPosition = new Vector3(0f, -0.03f, 0.20f);
-            bodyObj.transform.localScale = new Vector3(0.10f, 0.11f, 0.30f);
-            bodyObj.GetComponent<Renderer>().sharedMaterial = body;
-
-            GameObject grip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(grip.GetComponent<Collider>());
-            grip.name = "GunGrip";
-            grip.transform.SetParent(root.transform, false);
-            grip.transform.localPosition = new Vector3(0f, -0.13f, 0.10f);
-            grip.transform.localRotation = Quaternion.Euler(18f, 0f, 0f);
-            grip.transform.localScale = new Vector3(0.075f, 0.19f, 0.09f);
-            grip.GetComponent<Renderer>().sharedMaterial = body;
-
-            GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(barrel.GetComponent<Collider>());
-            barrel.name = "GunBarrel";
-            barrel.transform.SetParent(root.transform, false);
-            barrel.transform.localPosition = new Vector3(0f, -0.02f, 0.42f);
-            barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            barrel.transform.localScale = new Vector3(0.055f, 0.15f, 0.055f);
-            barrel.GetComponent<Renderer>().sharedMaterial = body;
-
-            GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(core.GetComponent<Collider>());
-            core.name = "GunGlow";
-            core.transform.SetParent(root.transform, false);
-            core.transform.localPosition = new Vector3(0f, -0.02f, 0.58f);
-            core.transform.localScale = Vector3.one * 0.085f;
-            core.GetComponent<Renderer>().sharedMaterial = emit;
-
-            root.SetActive(false);
-            return root;
-        }
-
         /// <summary>
         /// 짧고 묵직한 카메라 흔들림. 여러 요청이 겹치면 더 센 쪽 강도와 더 긴 시간을 사용한다.
         /// (회전이 아니라 카메라 로컬 포지션만 흔들어 멀미를 만들지 않는다)
@@ -536,8 +428,6 @@ namespace TrashCleaner3D
 
             // v1.2: 오버레이(설정·스킬트리) 중에도 흔들림이 자연스럽게 잦아들도록 가장 먼저 갱신
             ApplyCameraShake();
-            // 흡입 연출은 1단계 청소 중에만 — 보물 팝업·설정·정산 화면에서는 즉시 끈다
-            if (_vacuumVortex != null && manager.Phase != GamePhase.Phase1_TrashRemoval) _vacuumVortex.SetIntensity(0f);
 
             // [v2.3] 숨겨진 테스트 키 ']' : 10,000원 즉시 추가 (UI/토스트/로그 표시 없음)
             if (WasRightBracketPressed())
@@ -593,8 +483,6 @@ namespace TrashCleaner3D
 
             if (manager.Phase != GamePhase.Phase1_TrashRemoval && manager.Phase != GamePhase.Phase2_FloorMopping)
             {
-                // [v1.8] 장비 연출 정리(원기옥 발사·블랙홀 회수)
-                if (_orbProjectile != null) { _orbProjectile.Launch(); _orbProjectile = null; }
                 if (_blackHoleRig != null) { Destroy(_blackHoleRig.gameObject); _blackHoleRig = null; }
                 ClearHighlight();
                 return;
@@ -683,22 +571,10 @@ namespace TrashCleaner3D
                 }
             }
 
-            // D) 고압 파쇄: 반경 2.8m 내 큰 박스/봉투 광역 충격파 데미지
+            // D) 고압 파쇄: 반경 2.8m 내 큰 박스/봉투 광역 충격파 데미지 (캐시 사용 → 씬 스캔 0ms!)
             if (!triggered && manager.ArmorBreakerChance > 0f && UnityEngine.Random.value < manager.ArmorBreakerChance)
             {
-                var piles = FindObjectsByType<CleanableTarget>(FindObjectsSortMode.None);
-                bool hitAny = false;
-                for (int i = 0; i < piles.Length; i++)
-                {
-                    var ct = piles[i];
-                    if (ct == null || ct.IsCleaned || ct.kind != CleanableKind.TrashPile) continue;
-                    if ((ct.transform.position - fxPos).sqrMagnitude <= 2.8f * 2.8f)
-                    {
-                        hitAny = true;
-                        if (ct.ApplyCleanDamage(36f, null)) manager.OnBigPileBurst(ct);
-                    }
-                }
-                if (hitAny)
+                if (manager.DamagePilesInRadius(fxPos, 2.8f, 36f))
                 {
                     triggered = true;
                     if (_grabFx != null) _grabFx.SpawnGrabBurst(fxPos, false, 10, true, false);
@@ -742,77 +618,6 @@ namespace TrashCleaner3D
                 _blackHoleRig = BlackHoleRig.Spawn(manager, manager.trashSwarm, cameraTransform.forward, transform.position);
             }
             _blackHoleRig.FollowPlayer(transform.position, cameraTransform.forward, floorPlaneY, Time.deltaTime);
-        }
-
-        /// <summary>
-        /// [v2.0] 4티어 산업용 사이클론 청소기 / 5티어 자율 청소 드론 편대 + 직결 호스.
-        /// 수거통 용량(IsBinFull)을 철저히 준수해 용량 초과 버그를 원천 차단한다.
-        /// </summary>
-        private void HandleGearMode(bool lmbHeld, float floorPlaneY)
-        {
-            if (manager.trashSwarm == null || cameraTransform == null) return;
-            ClearSwarmSelection();
-            Vector3 camPos = cameraTransform.position;
-            Vector3 fwd = cameraTransform.forward;
-
-            // 수거통이 가득 찼고 직결 호스 자동정산이 아니면 흡입 중단 + 안내
-            bool binFull = manager.IsBinFull && !(manager.Mode == GearMode.BlackHole && manager.HasWhiteHole);
-            if (binFull)
-            {
-                if (_orbProjectile != null) { Destroy(_orbProjectile.gameObject); _orbProjectile = null; }
-                if (_blackHoleRig != null) { Destroy(_blackHoleRig.gameObject); _blackHoleRig = null; }
-                AimProgress01 = -1f;
-                if (lmbHeld && _binHintCooldown <= 0f)
-                {
-                    _binHintCooldown = 1.4f;
-                    manager.ShowToast(manager.FillBinTag);
-                }
-                return;
-            }
-
-            if (manager.Mode == GearMode.Orb)
-            {
-                // 4티어: 산업용 사이클론 청소기 (전방 회오리 원뿔 흡입)
-                Vector3 center = camPos + fwd * 2.15f;
-                center.y = Mathf.Max(floorPlaneY + 0.35f, center.y - 0.35f);
-                if (lmbHeld)
-                {
-                    _isVacuumingNow = true;
-                    if (_orbProjectile == null)
-                    {
-                        _orbProjectile = GarbageOrbProjectile.Spawn(manager, manager.trashSwarm, center);
-                        manager.sfx.PlayPop(0.75f);
-                    }
-                    _orbProjectile.AbsorbTick(center, Time.deltaTime);
-                    AimProgress01 = manager.BinFill01;
-                }
-                else if (_orbProjectile != null)
-                {
-                    Destroy(_orbProjectile.gameObject);
-                    _orbProjectile = null;
-                    AimProgress01 = -1f;
-                }
-                return;
-            }
-
-            // 5티어: 자율 청소 드론 편대 + 트럭 직결 호스
-            if (lmbHeld)
-            {
-                _isVacuumingNow = true;
-                if (_blackHoleRig == null)
-                {
-                    _blackHoleRig = BlackHoleRig.Spawn(manager, manager.trashSwarm, fwd, transform.position);
-                    manager.sfx.PlayChime();
-                }
-                _blackHoleRig.FollowPlayer(transform.position, fwd, floorPlaneY, Time.deltaTime);
-                AimProgress01 = manager.BinFill01;
-            }
-            else if (_blackHoleRig != null)
-            {
-                Destroy(_blackHoleRig.gameObject);
-                _blackHoleRig = null;
-                AimProgress01 = -1f;
-            }
         }
 
         private void HandleTreasureDecisionHotkeys()
@@ -970,8 +775,6 @@ namespace TrashCleaner3D
             if (mopVisual != null) mopVisual.SetActive(isP2 && manager.HasMopUnlocked);
 
             EnsureGearVisuals();
-            if (_orbGunBuilt != null) _orbGunBuilt.SetActive(false);
-            if (_bhGunBuilt != null) _bhGunBuilt.SetActive(false);
 
             bool showGrabRight = !isP2;
             bool showLeft = !isP2 && manager.HasTwoHand;
@@ -1235,14 +1038,25 @@ namespace TrashCleaner3D
             bool blockedByDoor = false;
             float blockerDist = float.MaxValue;
 
-            // [v1.9] 수평(XZ) 거리 기준 사거리 + 3D 레이 길이 여유!
+            // [v3.4] RaycastNonAlloc + 제자리 삽입 정렬로 매 프레임 힙 할당(GC) 0!
             float maxReach = manager.PickupReach;
             float rayMax = Mathf.Max(4.8f, maxReach + 2.2f);
-            RaycastHit[] hits = Physics.RaycastAll(aimRay, rayMax);
-            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-            foreach (var h in hits)
+            int hitCount = Physics.RaycastNonAlloc(aimRay, _rayHitBuf, rayMax);
+            for (int i = 1; i < hitCount; i++)
             {
+                RaycastHit key = _rayHitBuf[i];
+                int j = i - 1;
+                while (j >= 0 && _rayHitBuf[j].distance > key.distance)
+                {
+                    _rayHitBuf[j + 1] = _rayHitBuf[j];
+                    j--;
+                }
+                _rayHitBuf[j + 1] = key;
+            }
+
+            for (int hi = 0; hi < hitCount; hi++)
+            {
+                RaycastHit h = _rayHitBuf[hi];
                 if (h.collider.GetComponentInParent<FirstPersonCleanerController>() != null) continue;
 
                 var door = h.collider.GetComponentInParent<InteractiveDoor>();
@@ -1780,14 +1594,6 @@ namespace TrashCleaner3D
             float leftOpen01 = 0f;
             bool directRightGrab = false;
             bool directLeftGrab = false;
-
-            // v1.2: 진공 단계에서만 노즐 앞 소용돌이가 보이도록 (차징이 오를수록 조금 더 세짐)
-            if (_vacuumVortex != null)
-            {
-                bool sucking = _isVacuumingNow && manager.Mode == GearMode.Vacuum;
-                float charge = manager.trashSwarm != null ? Mathf.Clamp01(manager.trashSwarm.MaxSelectedCharge01) : 0f;
-                _vacuumVortex.SetIntensity(sucking ? 0.75f + charge * 0.25f : 0f);
-            }
 
             // [v2.6] 그랩팩을 새로 켰을 때는 '첫 발사'부터 — 회수 구간 없이 런처에서 튀어나간다.
             // (조준이 한 프레임 흔들렸다고 손을 되감지 않도록, 손이 집 쪽에 있거나 오래 놓았을 때만 재장전)

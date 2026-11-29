@@ -307,22 +307,11 @@ namespace TrashCleaner3D
 
             if (n.kind == CatalystKind.ButaneTank)
             {
-                // 💥 1) 부탄가스통: 광역 화염 폭발 + 주변 큰 박스/봉투 동시 격파!
+                // 💥 1) 부탄가스통: 광역 화염 폭발 + 주변 큰 박스/봉투 동시 격파! (캐시 사용 → 씬 스캔 0ms!)
                 _burstBuf.Clear();
                 int cap = Mathf.RoundToInt(24 * tierBonus);
                 int got = _manager.trashSwarm.CollectBurstAround(p, 2.8f, cap, playerDest, true, _burstBuf);
-
-                var piles = FindObjectsByType<CleanableTarget>(FindObjectsSortMode.None);
-                for (int i = 0; i < piles.Length; i++)
-                {
-                    var ct = piles[i];
-                    if (ct == null || ct.IsCleaned || ct.kind != CleanableKind.TrashPile) continue;
-                    if ((ct.transform.position - p).sqrMagnitude <= 3.5f * 3.5f)
-                    {
-                        if (ct.ApplyCleanDamage(55f * tierBonus, null))
-                            _manager.OnBigPileBurst(ct);
-                    }
-                }
+                _manager.DamagePilesInRadius(p, 3.5f, 55f * tierBonus);
 
                 Color fireCol = new Color(1.0f, 0.45f, 0.14f, 0.96f);
                 for (int i = 0; i < _burstBuf.Count && i < 12; i++)

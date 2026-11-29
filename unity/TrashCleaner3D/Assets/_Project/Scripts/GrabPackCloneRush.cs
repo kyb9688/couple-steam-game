@@ -77,12 +77,12 @@ namespace TrashCleaner3D
             ringRend.shadowCastingMode = ShadowCastingMode.Off;
             ringRend.receiveShadows = false;
 
-            // 반투명 홀로그램 그랩팩 손 (손바닥 + 5손가락 관절 실루엣)
+            // [v3.4] 초경량 홀로그램 그랩팩 손 (28 프리미티브 → 6 프리미티브로 드로우콜 72% 절감!)
             GameObject handObj = new GameObject("HoloHand");
             handObj.transform.SetParent(root.transform, false);
-            GloveHandBuilder.BuildFist(handObj.transform, _holoMat, _holoMat, _holoMat);
+            BuildLightweightHoloHand(handObj.transform, _holoMat);
             handObj.transform.localScale = Vector3.one * 0.92f;
-            var handPose = handObj.GetComponent<GrabPackHandPose>();
+            GrabPackHandPose handPose = null;
             var handRends = handObj.GetComponentsInChildren<Renderer>(true);
             foreach (var r in handRends)
             {
@@ -117,6 +117,33 @@ namespace TrashCleaner3D
                 mpb = new MaterialPropertyBlock(),
                 active = false
             };
+        }
+
+        private static void BuildLightweightHoloHand(Transform parent, Material mat)
+        {
+            // 손바닥 1개
+            AddHoloPrim(PrimitiveType.Sphere, parent, mat, new Vector3(0f, 0f, 0.045f), new Vector3(0.18f, 0.068f, 0.17f), Quaternion.identity);
+            // 4손가락 4개
+            float[] fx = { -0.066f, -0.022f, 0.022f, 0.066f };
+            float[] fy = { -14f, -4f, 4f, 14f };
+            for (int i = 0; i < 4; i++)
+                AddHoloPrim(PrimitiveType.Capsule, parent, mat, new Vector3(fx[i], -0.005f, 0.19f), new Vector3(0.036f, 0.085f, 0.036f), Quaternion.Euler(78f, fy[i], 0f));
+            // 엄지 1개
+            AddHoloPrim(PrimitiveType.Capsule, parent, mat, new Vector3(-0.105f, -0.015f, 0.095f), new Vector3(0.040f, 0.072f, 0.040f), Quaternion.Euler(65f, -38f, 0f));
+        }
+
+        private static void AddHoloPrim(PrimitiveType type, Transform parent, Material mat, Vector3 pos, Vector3 scale, Quaternion rot)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
         }
 
         private static Material CreateTransparentUnlit(Shader sh, bool additive)

@@ -1528,17 +1528,6 @@ namespace TrashCleaner3D
             MaxSelectedCharge01 = Mathf.Clamp01(_holdCycleTimer);
         }
 
-        /// <summary>[v1.9] 단타 클릭(lmbDown) 시 즉시 차징 보너스를 줘서 톡!톡! 줍기 손맛 강화.</summary>
-        public void QuickChargeSelectedOnClick(float boost01 = 0.65f)
-        {
-            for (int k = 0; k < _selectedIndices.Count; k++)
-            {
-                int idx = _selectedIndices[k];
-                if (idx >= 0 && idx < _unitCount && _units[idx].state == 0)
-                    _units[idx].holdCharge = Mathf.Min(1f, _units[idx].holdCharge + boost01);
-            }
-        }
-
         public int TickHoldChargeAndPull(
             bool holdActive, float dt, float holdDurationSeconds,
             Transform suckDest, float critChance, float chainChance, int chainExtraCount,

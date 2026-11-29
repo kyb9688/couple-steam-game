@@ -527,6 +527,24 @@ namespace TrashCleaner3D
         private readonly List<CleanableTarget> _activeBigPiles = new List<CleanableTarget>();
         private readonly List<CleanableTarget> _activeStains = new List<CleanableTarget>();
 
+        public bool DamagePilesInRadius(Vector3 center, float radius, float damage)
+        {
+            if (_activeBigPiles.Count == 0) return false;
+            float rSq = radius * radius;
+            bool hitAny = false;
+            for (int i = 0; i < _activeBigPiles.Count; i++)
+            {
+                var ct = _activeBigPiles[i];
+                if (ct == null || ct.IsCleaned) continue;
+                if ((ct.transform.position - center).sqrMagnitude <= rSq)
+                {
+                    hitAny = true;
+                    if (ct.ApplyCleanDamage(damage, null)) OnBigPileBurst(ct);
+                }
+            }
+            return hitAny;
+        }
+
         public int RemainingBigPileCount
         {
             get
