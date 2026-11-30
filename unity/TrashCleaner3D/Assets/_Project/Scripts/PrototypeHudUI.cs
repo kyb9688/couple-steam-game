@@ -387,10 +387,10 @@ namespace TrashCleaner3D
             GUI.color = new Color(0.94f, 0.96f, 1f);
             GUI.Label(new Rect(stageCard.x + 12f, stageCard.y + 7f, 154f, 20f), $"ST.{manager.CurrentStage} {manager.CurrentStageTitle}", _lightBold);
 
-            Rect phasePill = new Rect(stageCard.xMax - 68f, stageCard.y + 7f, 58f, 19f);
+            Rect phasePill = new Rect(stageCard.xMax - 74f, stageCard.y + 7f, 64f, 19f);
             DrawBorderedBox(phasePill, new Color(phaseAccent.r * 0.18f, phaseAccent.g * 0.18f, phaseAccent.b * 0.18f, 0.92f), new Color(phaseAccent.r, phaseAccent.g, phaseAccent.b, 0.70f), 1);
             GUI.color = phaseAccent;
-            GUI.Label(phasePill, isMopPhase ? "걸레질" : "수거중", _nodeSubStyle);
+            GUI.Label(phasePill, isMopPhase ? "스팀세척" : "수거중", _nodeSubStyle);
 
             // 하단 행: 굵은 광택 진행 바 + 선명한 % 수치
             Rect progBg = new Rect(stageCard.x + 12f, stageCard.y + 41f, leftW - 76f, 11f);
@@ -732,11 +732,12 @@ namespace TrashCleaner3D
             // ===== [v4.0] 하단 중앙 통합 3D 아이콘 액션 도크 (수거통 + [1][2] 장비 + [Q][G] 액티브 + 실시간 버프) =====
             bool hasQ = controller != null && manager.HasActiveMagnet;
             bool hasG = controller != null && manager.HasActiveCloneRush;
+            bool showFoamBomb = controller != null && manager.IsMopSlot;
 
             float binW = 264f;
             float slotSz = 54f;
             float gap = 7f;
-            int slotCount = 2 + (hasQ ? 1 : 0) + (hasG ? 1 : 0);
+            int slotCount = 2 + (showFoamBomb ? 1 : 0) + (hasQ ? 1 : 0) + (hasG ? 1 : 0);
             float totalDockW = binW + gap + slotCount * slotSz + (slotCount - 1) * gap;
             float startX = Mathf.Round((w - totalDockW) * 0.5f);
             float by = Mathf.Round(h - botSafe - slotSz);
@@ -798,8 +799,18 @@ namespace TrashCleaner3D
             DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "1", grabShort, grabIcon, !isMop, true, manager.TurboBoostActive && !isMop, 0f, new Color(1f, 0.82f, 0.28f));
             sx += slotSz + gap;
 
-            DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "2", "대걸레", "icon_mop_scrub", isMop, true, false, 0f, new Color(0.32f, 0.84f, 1f));
+            DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "2", "스팀", "icon_mop_scrub", isMop, true, controller != null && controller.IsSteamSpraying, 0f, new Color(0.32f, 0.86f, 1f));
             sx += slotSz + gap;
+
+            // [v4.1] [2] 스팀 모드일 때 RMB 세제 거품 폭탄 슬롯 표시!
+            if (showFoamBomb)
+            {
+                bool fReady = controller.FoamBombCooldown <= 0f;
+                float fCd01 = fReady ? 0f : Mathf.Clamp01(controller.FoamBombCooldown / Mathf.Max(0.1f, manager.FoamBombCooldownMax));
+                string fSub = fReady ? "거품탄" : $"{controller.FoamBombCooldown:0.0}s";
+                DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "R", fSub, "icon_mop_scrub", false, fReady, false, fCd01, new Color(0.42f, 0.98f, 0.88f));
+                sx += slotSz + gap;
+            }
 
             // 3) [Q] 초전도 EMP / [G] 천수관음 폭주 3D 아이콘 슬롯
             if (hasQ)
@@ -856,6 +867,18 @@ namespace TrashCleaner3D
                 Texture2D fIc = LoadAiIcon("icon_fever");
                 if (fIc != null) GUI.DrawTexture(new Rect(fr.x + 6f, fr.y + 6f, 20f, 20f), fIc, ScaleMode.ScaleToFit);
                 DrawGlossyBar(new Rect(fr.x + 30f, fr.y + 13f, fw - 38f, 8f), manager.ContinuousFever01, fCol, new Color(1f, 1f, 1f, 0.14f));
+                bxLeft -= gap;
+            }
+            if (manager.StainComboCount >= 2 && manager.StainComboTimer > 0f)
+            {
+                float sw = 98f;
+                bxLeft -= sw;
+                Rect sc = new Rect(bxLeft, by + 10f, sw, 34f);
+                DrawGlassPanel(sc, new Color(0.05f, 0.18f, 0.24f, 0.92f), new Color(0.36f, 0.92f, 1f), new Color(0.36f, 0.92f, 1f), 2);
+                Texture2D sIc = LoadAiIcon("icon_mop_scrub");
+                if (sIc != null) GUI.DrawTexture(new Rect(sc.x + 8f, sc.y + 5f, 22f, 22f), sIc, ScaleMode.ScaleToFit);
+                GUI.color = new Color(0.62f, 0.98f, 1f);
+                GUI.Label(new Rect(sc.x + 32f, sc.y + 7f, sw - 36f, 20f), $"광택 ×{manager.StainComboCount}", _lightBold);
                 bxLeft -= gap;
             }
             if (manager.TrustBuffTimer > 0.2f)
@@ -1621,8 +1644,8 @@ namespace TrashCleaner3D
             Core("speed2", "이동속도 II", "운동화 II",        "선행: 이동속도 I", "speed1", new Vector2(76, -76), 3, false, cSurv);
             Core("mask1",  "방독면 I",    "방독면 필터 I",    "선행: 이동속도 I", "speed1", new Vector2(152, 0), 3, false, cSurv);
             Core("mask2",  "방독면 II",   "방독면 필터 II",   "선행: 방독면 I", "mask1", new Vector2(152, -76), 4, false, cSurv);
-            Core("mop",    "대걸레",      "T자 대걸레",       "선행: 방독면 I", "mask1", new Vector2(228, 0), 1, true, cSurv);
-            Core("scrub",  "강력 세제",   "강력 바닥 세제",   "선행: T자 대걸레", "mop", new Vector2(304, 0), 4, false, cSurv);
+            Core("mop",    "고압스팀",    "★ 고압 스팀 노즐", "선행: 방독면 I", "mask1", new Vector2(228, 0), 1, true, cSurv);
+            Core("scrub",  "거품 세제",   "고압 거품 세제",   "선행: 고압 스팀 노즐", "mop", new Vector2(304, 0), 4, false, cSurv);
 
             // 3) 아래쪽(+Y): 쓰레기통 용량·정산 단가·차량
             Core("bin1",    "수거통 I",   "수거통 용량 I",    "시작 노드", "", new Vector2(0, 76), 3, false, cVeh);
@@ -1684,8 +1707,8 @@ namespace TrashCleaner3D
                 case "truck1t": return $"정산 ×1.80 · 정산 반경 9.0m + 방 안 {manager.RemoteSettleFill01 * 100f:0}% 원격 자동수거 해금!";
                 case "speed1": case "speed2": return $"이동속도 +{manager.TotalSpeedLv * 3}%";
                 case "mask1": case "mask2": return $"악취 상승 -{Mathf.Min(56, manager.TotalMaskLv * 8)}% · 산소 {(manager.HasOxygenBoost ? (manager.OxygenBoostMult - 1f) * 100f : 0f):0}%";
-                case "mop": return "2단계 바닥 얼룩 닦기 속도 ×2.4";
-                case "scrub": return $"현재 행주질 배율 ×{manager.ScrubSpeedMult:0.00}";
+                case "mop": return "★ [2] 고압 스팀 출력 ×2.4 · 분사/거품탄 반경 대폭 확장 · 쿨타임 단축";
+                case "scrub": return $"현재 스팀 세척 배율 ×{manager.ScrubSpeedMult:0.00} · 분사 반경 {manager.SteamSprayRadius:0.0}m";
                 case "fist1": case "fist2": return $"봉투 타격 {manager.FistDamage:0.0} · 치명 {manager.FistCritChance * 100f:0}%";
                 case "roomba": return manager.RoombaCount == 0 ? "구매 시 방 안 자동 수거 로봇 배치!" : $"현재 {manager.RoombaCount}대 · {manager.RoombaEatInterval:0.00}초/개";
                 case "rspd1": case "rspd2": return $"로봇 주기 {manager.RoombaEatInterval:0.00}초 · 이동 {manager.RoombaMoveSpeed:0.0}";

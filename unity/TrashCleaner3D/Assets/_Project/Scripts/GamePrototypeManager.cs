@@ -497,8 +497,8 @@ namespace TrashCleaner3D
         public int ChainExtraCount => V18Sum(V18Effect.ChainCount) > 0f ? 1 + Mathf.RoundToInt(V18Sum(V18Effect.ChainCount)) : 0;
         // [v2.0] 이동속도 폭주 방지 상한선(최대 1.85배 — 실내 쾌속 + 벽 충돌 방지!)
         public float MoveSpeedTotalMult => Mathf.Clamp(
-            StenchMoveSpeedMult * (1f + TotalSpeedLv * 0.05f) * (IsFeverHot && HasFeverEngine ? 1.08f : 1f) * Mathf.Min(1.25f, OxygenMoveMult) * (1f + Mathf.Min(0.35f, V18Sum(V18Effect.MoveSpeed))) * MansionMoveMult,
-            0.45f, IsMansionStage ? 2.20f : 1.85f);
+            StenchMoveSpeedMult * (1f + TotalSpeedLv * 0.05f) * (IsFeverHot && HasFeverEngine ? 1.08f : 1f) * Mathf.Min(1.25f, OxygenMoveMult) * (1f + Mathf.Min(0.35f, V18Sum(V18Effect.MoveSpeed))) * MansionMoveMult * (1f + SteamSlideSpeedBonus),
+            0.45f, IsMansionStage ? 2.35f : 2.05f);
         // [v2.0] 중복 곱연산 제거 (StageRewardMult 이중 곱 제거! 합연산 중심으로 예측 가능한 7스테이지 경제!)
         public float EffectiveTrashPriceMult => (1f + TotalPriceLv * 0.12f + V18Sum(V18Effect.Price)) * (HasVipContract ? 1.25f : 1f) * Mathf.Min(1.65f, FeverPriceMult);
         public float FistDamage => (1.45f + TotalFistLv * 0.60f + (HasVacuum ? 1.5f : 0f)) * (1f + V18Sum(V18Effect.FistPower));
@@ -512,10 +512,20 @@ namespace TrashCleaner3D
             return FistDamage * (crit ? FistCritMult : 1f);
         }
 
-        public float ScrubSpeedMult => (HasMopUnlocked ? 2.4f : 1.0f) * (1f + LvScrubPower * 0.12f)
+        public float ScrubSpeedMult => (HasMopUnlocked ? 2.4f : 1.0f) * (1f + LvScrubPower * 0.15f)
             * (1f + V18Sum(V18Effect.ScrubSpeed)) * (1f + V18Sum(V18Effect.ScrubRange) * 0.6f);
         public float StainRewardMult => 1f + V18Sum(V18Effect.StainReward);
         public float ScrubFeverGain => V18Sum(V18Effect.ScrubFever);
+
+        // ===== [v4.1] 그랩팩 [2] 고압 스팀/거품 모드 + RMB 세제 거품 폭탄 + 광택 콤보 =====
+        public IReadOnlyList<CleanableTarget> ActiveStains => _activeStains;
+        public float SteamSprayRadius => (HasMopUnlocked ? 1.65f : 1.15f) * (1f + V18Sum(V18Effect.ScrubRange));
+        public float FoamBombRadius => (HasMopUnlocked ? 3.40f : 2.40f) * (1f + V18Sum(V18Effect.ScrubRange) * 0.7f);
+        public float FoamBombCooldownMax => HasMopUnlocked ? 3.0f : 4.2f;
+        public float SteamSlideSpeedBonus { get; set; }
+        public int StainComboCount { get; private set; }
+        public float StainComboTimer { get; private set; }
+        public float StainComboMult => 1f + Mathf.Min(Mathf.Max(0, StainComboCount - 1), 10) * 0.15f;
         public int RoombaCount => LvRoombaCount;
         public float RoombaEatInterval => Mathf.Max(0.45f, (1.00f - TotalRoombaSpdLv * 0.02f)
             * (1f - Mathf.Clamp(V18Sum(V18Effect.RoombaPickup), 0f, 0.35f))
@@ -1140,6 +1150,7 @@ namespace TrashCleaner3D
             if (Phase != GamePhase.Phase1_TrashRemoval && Phase != GamePhase.Phase2_FloorMopping) return;
 
             if (ThrowComboTimer > 0f) { ThrowComboTimer -= dt; if (ThrowComboTimer <= 0f) ThrowComboCount = 0; }
+            if (StainComboTimer > 0f) { StainComboTimer -= dt; if (StainComboTimer <= 0f) StainComboCount = 0; }
             if (_feverDecayDelay > 0f) _feverDecayDelay -= dt;
             else if (ContinuousFever01 > 0f)
             {
@@ -1501,9 +1512,14 @@ namespace TrashCleaner3D
             }
         }
 
-        public void OnStainCleaned(CleanableTarget stain)
+        public void OnStainCleaned(CleanableTarget stain, bool wasFoamSoaked = false, bool fromShockwave = false)
         {
-            int pay = Mathf.Max(1, Mathf.RoundToInt(stain.rewardMoney * EffectiveTrashPriceMult * StainRewardMult));
+            StainComboCount++;
+            StainComboTimer = 4.2f;
+            float foamMult = wasFoamSoaked ? 1.60f : 1.0f;
+            float comboMult = StainComboMult;
+            int pay = Mathf.Max(2, Mathf.RoundToInt(stain.rewardMoney * EffectiveTrashPriceMult * StainRewardMult * foamMult * comboMult));
+            if (GoldFeverTimer > 0f) pay *= 3;
             Money += pay;
             if (ScrubFeverGain > 0f)
             {
@@ -1511,8 +1527,42 @@ namespace TrashCleaner3D
                 _feverDecayDelay = 1.2f;
             }
             sfx.PlayChime();
-            SparkleBurst.Spawn(stain.transform.position + Vector3.up * 0.08f, 14, 0.65f, new Color(0.85f, 0.97f, 1f));
-            SpawnFloatingText(stain.transform.position + Vector3.up * 0.42f, $"✦ 반짝! +${pay}", new Color(0.55f, 0.96f, 1f), 1.5f);
+            Color sparkCol = wasFoamSoaked ? new Color(0.55f, 1f, 0.92f) : new Color(0.75f, 0.96f, 1f);
+            SparkleBurst.Spawn(stain.transform.position + Vector3.up * 0.10f, wasFoamSoaked ? 20 : 14, wasFoamSoaked ? 0.85f : 0.65f, sparkCol);
+
+            string tag = wasFoamSoaked
+                ? (StainComboCount >= 2 ? $"★ 거품 파열 ×{StainComboCount}! +${pay}" : $"★ 거품 파열! +${pay}")
+                : (StainComboCount >= 2 ? $"✦ 광택 콤보 ×{StainComboCount}! +${pay}" : $"✦ 반짝! +${pay}");
+            Color txtCol = wasFoamSoaked ? new Color(0.45f, 1f, 0.86f) : StainComboCount >= 3 ? new Color(1f, 0.92f, 0.45f) : new Color(0.55f, 0.96f, 1f);
+            SpawnFloatingText(stain.transform.position + Vector3.up * 0.42f, tag, txtCol, 1.45f);
+
+            // [v4.1] 5연속 광택 콤보마다 ★ 스팀 충격파 자동 발동 — 주변 4.2m 얼룩 동시 증발!
+            if (!fromShockwave && StainComboCount > 0 && StainComboCount % 5 == 0)
+            {
+                Vector3 center = stain.transform.position;
+                float waveR2 = 4.2f * 4.2f;
+                int waveCleared = 0;
+                for (int i = 0; i < _activeStains.Count; i++)
+                {
+                    var s = _activeStains[i];
+                    if (s == null || s == stain || s.IsCleaned) continue;
+                    if ((s.transform.position - center).sqrMagnitude <= waveR2)
+                    {
+                        bool soaked = s.IsFoamSoaked;
+                        if (s.ApplyCleanDamage(999f, null))
+                        {
+                            waveCleared++;
+                            OnStainCleaned(s, soaked, true);
+                        }
+                    }
+                }
+                if (waveCleared > 0)
+                {
+                    SparkleBurst.Spawn(center + Vector3.up * 0.25f, 28, 1.4f, new Color(0.45f, 0.95f, 1f));
+                    ShowBigBanner($"★ 스팀 충격파! 주변 얼룩 {waveCleared}개 동시 증발!", new Color(0.35f, 0.92f, 1f), 1.9f);
+                }
+            }
+
             CheckPhase1Complete();
         }
 

@@ -38,10 +38,12 @@ namespace TrashCleaner3D
         private bool _highlighted;
         private bool _detectOutlineActive;
         private float _hitShakeTimer;
+        private float _foamSoakTimer;
         private GameObject _whiteOutlineRoot;
         private GameObject _detectOutlineRoot;
 
         public bool IsCleaned => _isCleaned || _isSuckingAway;
+        public bool IsFoamSoaked => _foamSoakTimer > 0f;
         public float CleanProgress01 => maxHp > 0.001f ? Mathf.Clamp01(1f - (_hp / maxHp)) : 0f;
         /// <summary>남아 있는 체력 비율(1 → 0). HUD 체력바가 이 값에서 '깎여 내려'간다.</summary>
         public float HpRatio01 => maxHp > 0.001f ? Mathf.Clamp01(_hp / maxHp) : 0f;
@@ -123,10 +125,24 @@ namespace TrashCleaner3D
             ApplyEmissionColor();
         }
 
+        /// <summary>[v4.1] RMB 세제 거품 폭탄으로 얼룩을 불린다 — 스팀이 스치면 6배 데미지로 원샷 파열!</summary>
+        public void SoakWithFoam(float duration = 5.5f)
+        {
+            if (_isCleaned || kind != CleanableKind.FloorStain) return;
+            _foamSoakTimer = Mathf.Max(_foamSoakTimer, duration);
+            ApplyEmissionColor();
+            SparkleBurst.Spawn(transform.position + Vector3.up * 0.08f, 8, 0.55f, new Color(0.62f, 0.96f, 1f));
+        }
+
         private void ApplyEmissionColor()
         {
             Color em = Color.black;
-            if (_highlighted)
+            if (_foamSoakTimer > 0f && kind == CleanableKind.FloorStain)
+            {
+                float bubblePulse = 0.55f + 0.35f * Mathf.Abs(Mathf.Sin(Time.time * 8.5f));
+                em = new Color(0.45f, 0.92f, 1.0f) * bubblePulse;
+            }
+            else if (_highlighted)
             {
                 em = kind == CleanableKind.FloorStain ? new Color(0.32f, 0.42f, 0.48f) : new Color(0.22f, 0.22f, 0.22f);
             }
@@ -153,6 +169,11 @@ namespace TrashCleaner3D
         {
             if (_isCleaned || _isSuckingAway) return false;
 
+            if (kind == CleanableKind.FloorStain && _foamSoakTimer > 0f)
+            {
+                damage *= 6.0f;
+            }
+
             _hp -= damage;
 
             if (kind == CleanableKind.TrashPile)
@@ -168,11 +189,14 @@ namespace TrashCleaner3D
             else if (kind == CleanableKind.FloorStain)
             {
                 float ratio = Mathf.Clamp01(_hp / maxHp);
+                // [v4.1] 스팀에 녹아내리며 쪼그라드는 시각적 쾌감!
+                float s = Mathf.Lerp(0.38f, 1.0f, ratio);
+                transform.localScale = new Vector3(_initialScale.x * s, _initialScale.y, _initialScale.z * s);
                 for (int i = 0; i < _renderers.Length; i++)
                 {
                     if (_renderers[i] == null) continue;
                     _renderers[i].GetPropertyBlock(_mpb);
-                    _mpb.SetColor("_BaseColor", new Color(1f, 1f, 1f, Mathf.Lerp(0.05f, 1f, ratio)));
+                    _mpb.SetColor("_BaseColor", new Color(1f, 1f, 1f, Mathf.Lerp(0.12f, 1f, ratio)));
                     _renderers[i].SetPropertyBlock(_mpb);
                 }
             }
@@ -232,7 +256,12 @@ namespace TrashCleaner3D
 
         private void Update()
         {
-            if (_detectOutlineActive && kind == CleanableKind.FloorStain && !_isCleaned)
+            if (_foamSoakTimer > 0f && kind == CleanableKind.FloorStain && !_isCleaned)
+            {
+                _foamSoakTimer -= Time.deltaTime;
+                ApplyEmissionColor();
+            }
+            else if (_detectOutlineActive && kind == CleanableKind.FloorStain && !_isCleaned)
             {
                 ApplyEmissionColor();
             }

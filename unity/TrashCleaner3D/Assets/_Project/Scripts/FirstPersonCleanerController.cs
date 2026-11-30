@@ -152,6 +152,10 @@ namespace TrashCleaner3D
         private float _scrubPhase;
         private float _scrubSoundCooldown;
         private Vector2 _scrubSway;
+        private LineRenderer _steamBeam;
+        private float _steamParticleCd;
+        public float FoamBombCooldown { get; private set; }
+        public bool IsSteamSpraying { get; private set; }
 
         // v1.1.2: LMB 꾹 누르기만 해도 들어가는 기본 닦기 속도(마우스 흔들기는 가속 보너스)
         private const float BaseScrubPower = 0.55f;
@@ -776,21 +780,21 @@ namespace TrashCleaner3D
         {
             bool isP2 = manager.Phase == GamePhase.Phase2_FloorMopping;
 
-            // [v3.0] 주무기 = 그랩팩 맨손 1본 진화! 빗자루·청소기·사이클론·블랙홀 건 교체 비주얼은 영구 비활성화.
-            if (fistHandVisual != null) fistHandVisual.SetActive(!isP2);
+            // [v4.1] 주무기 = 그랩팩 1본 통합! [1] 수거 그랩팩 / [2] 고압 스팀·거품 노즐 모드 (낡은 휴지·대걸레 영구 비활성화)
+            if (fistHandVisual != null) fistHandVisual.SetActive(true);
             if (tongsBroomVisual != null) tongsBroomVisual.SetActive(false);
             if (vacuumVisual != null) vacuumVisual.SetActive(false);
-            if (tissueVisual != null) tissueVisual.SetActive(isP2 && !manager.HasMopUnlocked);
-            if (mopVisual != null) mopVisual.SetActive(isP2 && manager.HasMopUnlocked);
+            if (tissueVisual != null) tissueVisual.SetActive(false);
+            if (mopVisual != null) mopVisual.SetActive(false);
 
             EnsureGearVisuals();
 
-            bool showGrabRight = !isP2;
+            bool showGrabRight = true;
             bool showLeft = !isP2 && manager.HasTwoHand;
             if (_fistLeftCopy != null) _fistLeftCopy.SetActive(showLeft);
             if (_rightLauncher != null) _rightLauncher.gameObject.SetActive(showGrabRight);
             if (_leftLauncher != null) _leftLauncher.gameObject.SetActive(showGrabRight && showLeft);
-            if (!showGrabRight)
+            if (isP2)
             {
                 if (_rightWire != null) _rightWire.gameObject.SetActive(false);
                 if (_leftWire != null) _leftWire.gameObject.SetActive(false);
@@ -798,10 +802,10 @@ namespace TrashCleaner3D
             if (_leftPivot != null && !showLeft)
                 _leftPivot.localPosition = new Vector3(-_rightBasePos.x, _rightBasePos.y - 0.25f, _rightBasePos.z - 0.05f);
 
-            // [v3.0] 그랩팩 진화 티어별 손바닥 코어 발광 (Tier2 시안 전자석, Tier3 네온 퍼플, Tier4 황금 오버드라이브)
-            int evoTier = manager.GrabEvolutionTier;
-            UpdatePalmCoreGlow(_rightCoreGlow, showGrabRight && evoTier >= 2, evoTier);
-            UpdatePalmCoreGlow(_leftCoreGlow, showGrabRight && showLeft && evoTier >= 2, evoTier);
+            // [v4.1] [2] 고압 스팀 모드에서는 손바닥 코어가 선명한 시안빛(Tier 2)으로 상시 점등!
+            int evoTier = isP2 ? 2 : manager.GrabEvolutionTier;
+            UpdatePalmCoreGlow(_rightCoreGlow, isP2 || evoTier >= 2, evoTier);
+            UpdatePalmCoreGlow(_leftCoreGlow, !isP2 && showLeft && evoTier >= 2, evoTier);
 
             if (isP2 && manager.trashSwarm != null) manager.trashSwarm.HandPullSeconds = 0f;
         }
@@ -936,19 +940,12 @@ namespace TrashCleaner3D
 
             if (toggleFlash && flashlight != null) flashlight.enabled = !flashlight.enabled;
 
-            // v1.1.2: Phase 2 걸레질(얼룩을 실제로 닦는 중)에 LMB를 쥐고 있으면 시점은 고정(!) — 멀미 방지.
-            // 마우스 이동은 카메라가 아니라 걸레 닦기 파워/모션에만 쓰인다 (LMB를 떼면 즉시 정상 회전).
-            // 닦을 얼룩이 없을 때는 LMB를 쥐고 걸어다녀도 시점이 돌아간다(Phase 1 습관 보호).
-            bool mopCameraLock = lmbHeldNow && manager.Phase == GamePhase.Phase2_FloorMopping &&
-                                 (AimIsStain || _scrubMotionWeight > 0.01f);
-            Vector2 cameraLook = mopCameraLock ? Vector2.zero : lookDelta;
-
-            float activeSens = manager.MouseSensitivity;
-            float sens = (_scrubMotionWeight > 0.2f) ? activeSens * 0.55f : activeSens;
-            transform.Rotate(Vector3.up * (cameraLook.x * sens));
+            // [v4.1] 걸레질 시점 강제 잠금 완전 제거 — 이동·회전 100% 자유롭게 슬라이딩 스팀 세척!
+            float sens = manager.MouseSensitivity;
+            transform.Rotate(Vector3.up * (lookDelta.x * sens));
             if (cameraTransform != null)
             {
-                _pitch = Mathf.Clamp(_pitch - cameraLook.y * sens, -82f, 82f);
+                _pitch = Mathf.Clamp(_pitch - lookDelta.y * sens, -82f, 82f);
                 float coughOffset = manager.CoughKick01 * 2.6f;
                 cameraTransform.localRotation = Quaternion.Euler(Mathf.Clamp(_pitch + coughOffset, -84f, 84f), 0f, 0f);
             }
@@ -982,6 +979,11 @@ namespace TrashCleaner3D
             if (_punchCooldown > 0f) _punchCooldown -= Time.deltaTime;
             if (_scrubSoundCooldown > 0f) _scrubSoundCooldown -= Time.deltaTime;
             if (_binHintCooldown > 0f) _binHintCooldown -= Time.deltaTime;
+            if (FoamBombCooldown > 0f) FoamBombCooldown = Mathf.Max(0f, FoamBombCooldown - Time.deltaTime);
+            if (_steamParticleCd > 0f) _steamParticleCd -= Time.deltaTime;
+            IsSteamSpraying = false;
+            if (manager != null) manager.SteamSlideSpeedBonus = 0f;
+            if (_steamBeam != null) _steamBeam.enabled = false;
 
             ClearHighlight(false);
             AimIsPile = false;
@@ -1432,48 +1434,137 @@ namespace TrashCleaner3D
                     }
                 }
             }
-            // ===== PHASE 2: 밀대/걸레 바닥 닦기 & CCTV 거품 무력화 =====
+            // ===== PHASE 2: [v4.1] 그랩팩 고압 스팀/거품 세척 + RMB 세제 거품 폭탄 + 이동 스케이트 부스트 =====
             else if (manager.Phase == GamePhase.Phase2_FloorMopping)
             {
                 ClearSwarmSelection();
-                if (hitCctv != null)
+                Ray steamRay = new Ray(cameraTransform.position, cameraTransform.forward);
+
+                // 1) RMB: 세제 거품 폭탄 투척! (정산 구역 제외) — 범위 내 얼룩 5.5초 거품 불림 → 스팀 닿으면 원샷 파열!
+                if (rmbDown && !SettlementZoneActive && FoamBombCooldown <= 0f)
                 {
-                    AimCctv = hitCctv;
-                    if (lmbHeld)
+                    Vector3 bombPos = cameraTransform.position + cameraTransform.forward * 4.2f;
+                    if (Physics.Raycast(steamRay, out RaycastHit bHit, 9.0f, ~0, QueryTriggerInteraction.Ignore))
+                        bombPos = bHit.point;
+                    else
+                        bombPos.y = transform.position.y + 0.08f;
+
+                    FoamBombCooldown = manager.FoamBombCooldownMax;
+                    float bombR = manager.FoamBombRadius;
+                    float bombR2 = bombR * bombR;
+                    int soakedCount = 0;
+                    var stains = manager.ActiveStains;
+                    for (int i = 0; i < stains.Count; i++)
                     {
-                        _scrubMotionWeight = 1f;
-                        _scrubPhase += 10f * Time.deltaTime;
-                        if (_scrubSoundCooldown <= 0f) { _scrubSoundCooldown = 0.16f; manager.sfx.PlayScrub(); }
-                        if (hitCctv.ApplyFoamSpray(Time.deltaTime, 25f))
+                        var s = stains[i];
+                        if (s == null || s.IsCleaned) continue;
+                        Vector3 d = s.transform.position - bombPos; d.y = 0f;
+                        if (d.sqrMagnitude <= bombR2)
                         {
-                            manager.ShowToast("★ CCTV 거품 무력화! (25초간 시야 차단)");
-                            manager.sfx.PlayChime();
+                            s.SoakWithFoam(5.5f);
+                            soakedCount++;
                         }
                     }
-                    return;
+                    SparkleBurst.Spawn(bombPos + Vector3.up * 0.16f, 26, 1.35f, new Color(0.50f, 0.96f, 1f));
+                    manager.sfx.PlayChime();
+                    if (soakedCount > 0)
+                        manager.ShowToast($"★ 세제 거품 폭탄! 얼룩 {soakedCount}개 불림 → 스팀으로 원샷 파열!");
+                    else
+                        manager.ShowToast("★ 세제 거품 폭탄 투척!");
                 }
+
+                // 2) 조준한 얼룩 하이라이트 (근접/원거리 모두)
                 if (hitStain != null)
                 {
                     _lastTarget = hitStain;
                     hitStain.SetHighlighted(true);
                     AimIsStain = true;
                     AimProgress01 = hitStain.CleanProgress01;
+                }
 
-                    if (lmbHeld)
+                // 3) LMB 꾹: 고압 스팀/거품 연속 분사 (이동하면서 쭉 밀고 지나가기!)
+                if (lmbHeld)
+                {
+                    IsSteamSpraying = true;
+                    manager.SteamSlideSpeedBonus = 0.25f; // 닦는 중 스케이트처럼 +25% 쾌속 이동!
+                    _scrubMotionWeight = 1f;
+                    _scrubPhase += 14f * Time.deltaTime;
+                    if (_scrubSoundCooldown <= 0f) { _scrubSoundCooldown = 0.14f; manager.sfx.PlayScrub(); }
+
+                    // 원거리 착탄 지점 계산 (최대 7.0m)
+                    Vector3 sprayPos = cameraTransform.position + cameraTransform.forward * 4.8f;
+                    if (Physics.Raycast(steamRay, out RaycastHit sHit, 7.0f, ~0, QueryTriggerInteraction.Ignore))
+                        sprayPos = sHit.point;
+
+                    // 고압 스팀 빔 시각화
+                    UpdateSteamBeam(sprayPos);
+                    if (_steamParticleCd <= 0f)
                     {
-                        float shake = mouseDelta.magnitude;
-                        if (shake < 1.8f) NeedMouseShakeHint = true;
+                        _steamParticleCd = 0.08f;
+                        SparkleBurst.Spawn(sprayPos + Vector3.up * 0.08f, 6, 0.55f, new Color(0.68f, 0.96f, 1f));
+                    }
 
-                        // v1.1.2: 꾹 누르고만 있어도 기본 속도로 닦이고, 마우스를 흔들면 가속(보너스).
-                        float power = (BaseScrubPower + Mathf.Min(shake, 50f) * 0.145f) * manager.ScrubSpeedMult * workMult;
-                        _scrubMotionWeight = 1f;
-                        _scrubPhase += (6f + Mathf.Min(shake, 32f) * 0.9f) * Time.deltaTime;
-                        _scrubSway = Vector2.Lerp(_scrubSway, Vector2.ClampMagnitude(mouseDelta, 40f), 12f * Time.deltaTime);
-                        if (_scrubSoundCooldown <= 0f) { _scrubSoundCooldown = 0.18f; manager.sfx.PlayScrub(); }
-                        if (hitStain.ApplyCleanDamage(power * Time.deltaTime, null)) manager.OnStainCleaned(hitStain);
+                    // CCTV 조준 시 거품 무력화
+                    if (hitCctv != null)
+                    {
+                        AimCctv = hitCctv;
+                        if (hitCctv.ApplyFoamSpray(Time.deltaTime, 25f))
+                        {
+                            manager.ShowToast("★ CCTV 거품 무력화! (25초간 시야 차단)");
+                            manager.sfx.PlayChime();
+                        }
+                        return;
+                    }
+
+                    // 착탄 반경 내 모든 활성 얼룩 동시 스팀 세척!
+                    float sprayR = manager.SteamSprayRadius;
+                    float sprayR2 = sprayR * sprayR;
+                    float dmg = 3.4f * manager.ScrubSpeedMult * workMult * Time.deltaTime;
+                    var stains = manager.ActiveStains;
+                    for (int i = 0; i < stains.Count; i++)
+                    {
+                        var s = stains[i];
+                        if (s == null || s.IsCleaned) continue;
+                        Vector3 d = s.transform.position - sprayPos; d.y = 0f;
+                        if (d.sqrMagnitude <= sprayR2 || s == hitStain)
+                        {
+                            AimIsStain = true;
+                            bool wasSoaked = s.IsFoamSoaked;
+                            if (s.ApplyCleanDamage(dmg, null))
+                            {
+                                manager.OnStainCleaned(s, wasSoaked, false);
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        private void UpdateSteamBeam(Vector3 targetPos)
+        {
+            if (_steamBeam == null)
+            {
+                GameObject go = new GameObject("GrabPackSteamBeam");
+                _steamBeam = go.AddComponent<LineRenderer>();
+                _steamBeam.positionCount = 2;
+                _steamBeam.startWidth = 0.045f;
+                _steamBeam.endWidth = 0.24f;
+                _steamBeam.useWorldSpace = true;
+                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                Material m = new Material(sh);
+                m.color = new Color(0.65f, 0.96f, 1f, 0.85f);
+                _steamBeam.material = m;
+                _steamBeam.startColor = new Color(0.85f, 0.99f, 1f, 0.95f);
+                _steamBeam.endColor = new Color(0.45f, 0.90f, 1f, 0.45f);
+                _steamBeam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _steamBeam.receiveShadows = false;
+            }
+            Vector3 origin = (fistHandVisual != null && fistHandVisual.activeInHierarchy)
+                ? fistHandVisual.transform.position + cameraTransform.forward * 0.18f
+                : cameraTransform.position + cameraTransform.right * 0.28f - cameraTransform.up * 0.20f + cameraTransform.forward * 0.35f;
+            _steamBeam.enabled = true;
+            _steamBeam.SetPosition(0, origin);
+            _steamBeam.SetPosition(1, targetPos + Vector3.up * 0.04f);
         }
 
         // ===== [v2.6] 그랩팩(Poppy Playtime) 손 모션 타임라인 =====
