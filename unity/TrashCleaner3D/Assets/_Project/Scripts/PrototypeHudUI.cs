@@ -293,94 +293,155 @@ namespace TrashCleaner3D
             }
         }
 
+        private void DrawGlassPanel(Rect r, Color bg, Color border, Color? leftAccent = null, int bw = 1)
+        {
+            DrawBorderedBox(r, bg, border, bw);
+            // 상단 1px 유리 광택 하이라이트 + 하단 1px 깊이감 엣지
+            if (r.width > 4f && r.height > 4f)
+            {
+                DrawRect(new Rect(r.x + bw, r.y + bw, r.width - bw * 2f, 1f), new Color(1f, 1f, 1f, 0.13f));
+                DrawRect(new Rect(r.x + bw, r.yMax - bw - 1f, r.width - bw * 2f, 1f), new Color(0f, 0f, 0f, 0.35f));
+            }
+            if (leftAccent.HasValue)
+            {
+                DrawRect(new Rect(r.x + bw, r.y + bw, 3f, r.height - bw * 2f), leftAccent.Value);
+            }
+        }
+
+        private void DrawGlossyBar(Rect r, float fill01, Color fillCol, Color trackCol)
+        {
+            DrawRect(r, trackCol);
+            float f = Mathf.Clamp01(fill01);
+            if (f <= 0.001f) return;
+            float fw = Mathf.Max(2f, r.width * f);
+            DrawRect(new Rect(r.x, r.y, fw, r.height), fillCol);
+            // 상단 글로스 스트립
+            float glossH = Mathf.Max(1f, Mathf.Floor(r.height * 0.40f));
+            DrawRect(new Rect(r.x, r.y, fw, glossH), Color.Lerp(fillCol, Color.white, 0.30f));
+        }
+
+        private void DrawActionSlot(Rect r, string keyCap, string subLabel, string aiIconName, bool selected, bool ready, bool active, float cooldown01, Color accentCol)
+        {
+            Color bg = active ? new Color(accentCol.r * 0.25f, accentCol.g * 0.25f, accentCol.b * 0.25f, 0.92f)
+                     : selected ? new Color(0.11f, 0.14f, 0.20f, 0.92f)
+                     : new Color(0.055f, 0.070f, 0.105f, 0.84f);
+            Color bd = (selected || active) ? accentCol
+                     : ready ? new Color(accentCol.r, accentCol.g, accentCol.b, 0.55f)
+                     : new Color(1f, 1f, 1f, 0.14f);
+
+            // 선택/활성 시 은은한 상단 글로우
+            if (selected || active)
+            {
+                DrawRect(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), new Color(accentCol.r, accentCol.g, accentCol.b, 0.22f));
+            }
+            DrawGlassPanel(r, bg, bd, null, (selected || active) ? 2 : 1);
+
+            // 3D AI 아이콘
+            Texture2D ic = LoadAiIcon(aiIconName);
+            if (ic != null)
+            {
+                float pad = 9f;
+                Rect ir = new Rect(r.x + pad, r.y + 7f, r.width - pad * 2f, r.height - 22f);
+                GUI.color = (selected || ready || active) ? Color.white : new Color(0.45f, 0.48f, 0.55f, 0.72f);
+                GUI.DrawTexture(ir, ic, ScaleMode.ScaleToFit);
+                GUI.color = Color.white;
+            }
+
+            // 쿨타임 어두운 오버레이 (위에서 아래로 줄어듦)
+            if (cooldown01 > 0.005f)
+            {
+                float ch = (r.height - 2f) * Mathf.Clamp01(cooldown01);
+                DrawRect(new Rect(r.x + 1f, r.yMax - 1f - ch, r.width - 2f, ch), new Color(0.02f, 0.03f, 0.06f, 0.68f));
+            }
+
+            // 좌상단 미니 키캡 배지
+            Rect kb = new Rect(r.x + 3f, r.y + 3f, 16f, 15f);
+            DrawRect(kb, (selected || active) ? accentCol : new Color(0.14f, 0.18f, 0.25f, 0.92f));
+            GUI.color = (selected || active) ? new Color(0.06f, 0.07f, 0.10f) : new Color(0.86f, 0.90f, 0.96f);
+            GUI.Label(kb, keyCap, _nodeSubStyle);
+
+            // 하단 짧은 라벨 (또는 쿨타임 초)
+            GUI.color = (selected || active) ? Color.white : ready ? new Color(0.82f, 0.86f, 0.92f) : new Color(0.58f, 0.62f, 0.70f);
+            GUI.Label(new Rect(r.x + 2f, r.yMax - 16f, r.width - 4f, 15f), subLabel, _nodeSubStyle);
+            GUI.color = Color.white;
+        }
+
         private void DrawHud(float w, float h)
         {
-            float topY = Mathf.Round(Mathf.Max(20f, h * 0.030f));
-            float botSafe = Mathf.Round(Mathf.Max(28f, h * 0.045f));
-            float sideX = Mathf.Round(Mathf.Max(20f, w * 0.025f));
+            // ===== [v4.0] 20종 유사게임 HUD 벤치마크 기반 4-구역 3D 아이콘 택티컬 글래스 HUD =====
+            float topY = Mathf.Round(Mathf.Max(18f, h * 0.026f));
+            float botSafe = Mathf.Round(Mathf.Max(30f, h * 0.044f));
+            float sideX = Mathf.Round(Mathf.Max(18f, w * 0.022f));
 
-            Color glassBg = new Color(0.07f, 0.09f, 0.13f, 0.78f);
-            Color glassLine = new Color(1f, 1f, 1f, 0.16f);
+            Color glassBg = new Color(0.055f, 0.070f, 0.105f, 0.84f);
+            Color glassLine = new Color(1f, 1f, 1f, 0.15f);
+            bool isMopPhase = manager.Phase == GamePhase.Phase2_FloorMopping;
+            Color phaseAccent = isMopPhase ? new Color(0.28f, 0.78f, 1f) : new Color(0.26f, 0.90f, 0.56f);
 
-            // ===== 1. 좌상단: 미니멀 다크 글래스 현금 + 슬림 진행 바 =====
-            float cardW = 216f;
-            int shownMoney = Mathf.RoundToInt(manager.DisplayMoney);
-            Rect topCard = new Rect(sideX, topY, cardW, 74f);
-            DrawBorderedBox(topCard, glassBg, glassLine, 1);
+            // ===== 1. 좌상단: 스테이지 & 청소 진행률 카드 (PowerWash / Lawn Mowing / Crime Scene 패턴) =====
+            float leftW = 242f;
+            Rect stageCard = new Rect(sideX, topY, leftW, 70f);
+            DrawGlassPanel(stageCard, glassBg, glassLine, phaseAccent, 1);
 
-            GUI.color = new Color(0.98f, 0.88f, 0.42f);
-            GUI.Label(new Rect(topCard.x + 12, topCard.y + 6, 130, 30), FormatCash(shownMoney), _moneyBadgeStyle);
-            if (manager.CollectingPendingValue > 0)
-            {
-                GUI.color = new Color(0.45f, 0.94f, 0.68f);
-                GUI.Label(new Rect(topCard.x + 110, topCard.y + 12, 94, 20), $"+{FormatCash(manager.CollectingPendingValue)}", _moneyPendingStyle);
-            }
+            // 상단 행: ST.N 스테이지명 + 페이즈 뱃지
+            GUI.color = new Color(0.94f, 0.96f, 1f);
+            GUI.Label(new Rect(stageCard.x + 12f, stageCard.y + 7f, 154f, 20f), $"ST.{manager.CurrentStage} {manager.CurrentStageTitle}", _lightBold);
+
+            Rect phasePill = new Rect(stageCard.xMax - 68f, stageCard.y + 7f, 58f, 19f);
+            DrawBorderedBox(phasePill, new Color(phaseAccent.r * 0.18f, phaseAccent.g * 0.18f, phaseAccent.b * 0.18f, 0.92f), new Color(phaseAccent.r, phaseAccent.g, phaseAccent.b, 0.70f), 1);
+            GUI.color = phaseAccent;
+            GUI.Label(phasePill, isMopPhase ? "걸레질" : "수거중", _nodeSubStyle);
+
+            // 하단 행: 굵은 광택 진행 바 + 선명한 % 수치
+            Rect progBg = new Rect(stageCard.x + 12f, stageCard.y + 41f, leftW - 76f, 11f);
+            DrawGlossyBar(progBg, manager.OverallCleanPercent / 100f, phaseAccent, new Color(1f, 1f, 1f, 0.12f));
             GUI.color = Color.white;
+            GUI.Label(new Rect(stageCard.xMax - 58f, stageCard.y + 33f, 48f, 24f), $"{manager.OverallCleanPercent:0}%", _lightBigCenter);
 
-            Rect progBg = new Rect(topCard.x + 12, topCard.y + 44, cardW - 62, 8);
-            DrawRect(progBg, new Color(1f, 1f, 1f, 0.14f));
-            Color progFill = manager.Phase == GamePhase.Phase2_FloorMopping ? new Color(0.30f, 0.72f, 0.98f) : new Color(0.28f, 0.86f, 0.54f);
-            DrawRect(new Rect(progBg.x, progBg.y, progBg.width * (manager.OverallCleanPercent / 100f), progBg.height), progFill);
-            GUI.color = new Color(0.90f, 0.93f, 0.98f);
-            GUI.Label(new Rect(topCard.xMax - 46, topCard.y + 38, 36, 20), $"{manager.OverallCleanPercent:0}%", _lightRight);
-
-            int availUpgrades = manager.CountAffordableCashUpgrades();
-            float leftNextY = topCard.yMax + 6f;
+            float leftNextY = stageCard.yMax + 7f;
             if (manager.IsMansionStage)
             {
-                Rect mansionChip = new Rect(sideX, leftNextY, 118f, 24f);
-                DrawBorderedBox(mansionChip, new Color(0.14f, 0.11f, 0.05f, 0.88f), new Color(0.90f, 0.74f, 0.28f), 1);
-                GUI.color = new Color(1f, 0.90f, 0.50f);
-                GUI.Label(mansionChip, "[Tab] 저택 작업대", _nodeSubStyle);
+                Rect mansionChip = new Rect(sideX, leftNextY, 134f, 26f);
+                DrawGlassPanel(mansionChip, new Color(0.14f, 0.11f, 0.05f, 0.90f), new Color(0.92f, 0.76f, 0.30f), new Color(1f, 0.84f, 0.28f), 1);
+                GUI.color = new Color(1f, 0.92f, 0.54f);
+                GUI.Label(new Rect(mansionChip.x + 8f, mansionChip.y, mansionChip.width - 10f, mansionChip.height), "[Tab] 저택 작업대", _lightSmall);
                 GUI.color = Color.white;
-                leftNextY += 28f;
-            }
-            if (availUpgrades > 0)
-            {
-                float p = 0.55f + 0.45f * Mathf.Sin(Time.time * 4.5f);
-                Rect tabChip = new Rect(sideX, leftNextY, 108f, 24f);
-                DrawBorderedBox(tabChip, new Color(0.14f, 0.12f, 0.06f, 0.86f), Color.Lerp(new Color(0.82f, 0.66f, 0.22f), new Color(1f, 0.92f, 0.45f), p), 1);
-                GUI.color = new Color(1f, 0.92f, 0.48f);
-                GUI.Label(tabChip, $"[Tab] +{availUpgrades}", _nodeSubStyle);
-                GUI.color = Color.white;
-                leftNextY += 28f;
+                leftNextY += 30f;
             }
             if (manager.CanEarlyCheckout)
             {
-                Rect kChip = new Rect(sideX, leftNextY, 108f, 24f);
-                DrawBorderedBox(kChip, new Color(0.24f, 0.08f, 0.08f, 0.86f), new Color(0.94f, 0.36f, 0.32f), 1);
-                GUI.color = new Color(1f, 0.72f, 0.68f);
-                GUI.Label(kChip, "[K] 조기 정산", _nodeSubStyle);
-                GUI.color = Color.white;
-                leftNextY += 28f;
-            }
-            if (manager.TrustBuffTimer > 0.2f)
-            {
-                Rect bChip = new Rect(sideX, leftNextY, 128f, 22f);
-                DrawBorderedBox(bChip, new Color(0.06f, 0.22f, 0.20f, 0.84f), new Color(0.32f, 0.94f, 0.76f), 1);
-                GUI.color = new Color(0.60f, 1f, 0.86f);
-                GUI.Label(bChip, $"감사 버프 {manager.TrustBuffTimer:0}s", _nodeSubStyle);
+                Rect kChip = new Rect(sideX, leftNextY, 128f, 26f);
+                DrawGlassPanel(kChip, new Color(0.22f, 0.07f, 0.08f, 0.88f), new Color(0.94f, 0.36f, 0.32f), new Color(1f, 0.42f, 0.38f), 1);
+                GUI.color = new Color(1f, 0.78f, 0.74f);
+                GUI.Label(new Rect(kChip.x + 8f, kChip.y, kChip.width - 10f, kChip.height), "[K] 조기 정산", _lightSmall);
                 GUI.color = Color.white;
             }
 
-            // ===== 2. 상단 중앙: 악취 1% 이상일 때만 슬림 4단계 바 표시 =====
-            float barW = Mathf.Round(Mathf.Min(280f, w * 0.30f));
+            // ===== 2. 상단 중앙: 생존/위협 다이내믹 필 (악취 3D 아이콘 + CCTV 스캔 + 발각 위험) =====
+            float barW = Mathf.Round(Mathf.Min(300f, w * 0.32f));
             float barX = Mathf.Round((w - barW) * 0.5f);
             float topCenterY = topY;
 
             if (manager.StenchPercent >= 1f)
             {
-                Rect tc = new Rect(barX, topCenterY, barW, 26f);
-                DrawBorderedBox(tc, glassBg, glassLine, 1);
-
                 int st = manager.StenchStage;
-                Color stCol = manager.IsOutsideVentilating ? new Color(0.38f, 0.84f, 1f) :
-                    st == 0 ? new Color(0.34f, 0.86f, 0.48f) :
-                    st == 1 ? new Color(0.96f, 0.84f, 0.22f) :
-                    st == 2 ? new Color(0.98f, 0.46f, 0.16f) : new Color(0.86f, 0.24f, 0.90f);
+                Color stCol = manager.IsOutsideVentilating ? new Color(0.36f, 0.86f, 1f) :
+                    st == 0 ? new Color(0.34f, 0.88f, 0.50f) :
+                    st == 1 ? new Color(0.98f, 0.84f, 0.22f) :
+                    st == 2 ? new Color(0.98f, 0.48f, 0.16f) : new Color(0.88f, 0.26f, 0.94f);
 
-                float cellStartX = tc.x + 10f;
-                float trackW = barW - 20f;
+                Rect tc = new Rect(barX, topCenterY, barW, 32f);
+                DrawGlassPanel(tc, glassBg, new Color(stCol.r, stCol.g, stCol.b, 0.55f), null, 1);
+
+                // 방독면 3D 아이콘
+                Texture2D maskIc = LoadAiIcon("icon_mask_oxygen");
+                if (maskIc != null)
+                {
+                    GUI.DrawTexture(new Rect(tc.x + 6f, tc.y + 4f, 24f, 24f), maskIc, ScaleMode.ScaleToFit);
+                }
+
+                float cellStartX = tc.x + 36f;
+                float trackW = barW - 84f;
                 float[] segStarts = { 0f, 75f, 90f, 99.5f };
                 float[] segEnds   = { 75f, 90f, 99.5f, 100f };
                 float[] segRatios = { 0.54f, 0.20f, 0.16f, 0.10f };
@@ -388,109 +449,156 @@ namespace TrashCleaner3D
                 for (int i = 0; i < 4; i++)
                 {
                     float cw = Mathf.Floor((trackW - 9f) * segRatios[i]);
-                    Rect cell = new Rect(curX, tc.y + 8, cw, 10);
-                    DrawRect(cell, new Color(1f, 1f, 1f, 0.14f));
+                    Rect cell = new Rect(curX, tc.y + 11f, cw, 10f);
                     float seg = Mathf.Clamp01((manager.StenchPercent - segStarts[i]) / Mathf.Max(0.5f, segEnds[i] - segStarts[i]));
-                    if (seg > 0.001f) DrawRect(new Rect(cell.x, cell.y, cell.width * seg, cell.height), stCol);
+                    DrawGlossyBar(cell, seg, stCol, new Color(1f, 1f, 1f, 0.12f));
                     curX += cw + 3f;
                 }
+
+                GUI.color = stCol;
+                string stLabel = manager.IsOutsideVentilating ? "환기" : $"{manager.StenchPercent:0}%";
+                GUI.Label(new Rect(tc.xMax - 44f, tc.y + 6f, 38f, 20f), stLabel, _lightRight);
+                GUI.color = Color.white;
                 topCenterY = tc.yMax + 6f;
             }
 
             if (manager.SuspicionPercent > 0.5f)
             {
-                Rect suspR = new Rect(barX + Mathf.Round((barW - 130f) * 0.5f), topCenterY, 130f, 22f);
+                Rect suspR = new Rect(barX + Mathf.Round((barW - 150f) * 0.5f), topCenterY, 150f, 24f);
                 bool highSusp = manager.SuspicionPercent >= 50f;
-                DrawBorderedBox(suspR, new Color(0.22f, 0.06f, 0.08f, 0.86f), highSusp ? new Color(0.96f, 0.28f, 0.24f) : new Color(0.82f, 0.52f, 0.24f), 1);
-                GUI.color = highSusp ? new Color(1f, 0.55f, 0.52f) : new Color(1f, 0.84f, 0.56f);
+                Color sCol = highSusp ? new Color(0.98f, 0.28f, 0.24f) : new Color(0.94f, 0.62f, 0.24f);
+                DrawGlassPanel(suspR, new Color(0.22f, 0.05f, 0.07f, 0.90f), sCol, sCol, 1);
+                GUI.color = highSusp ? new Color(1f, 0.60f, 0.56f) : new Color(1f, 0.86f, 0.58f);
                 GUI.Label(suspR, $"발각 위험 {manager.SuspicionPercent:0}%", _nodeSubStyle);
                 GUI.color = Color.white;
-                topCenterY = suspR.yMax + 4f;
+                topCenterY = suspR.yMax + 5f;
             }
 
-            // ===== [v2.5] CCTV 스캔 리듬 — 빨간불(경계) ↔ 불 꺼짐(사각) 타이밍을 한눈에 =====
             var threatCam = manager.ThreatCamera;
             if (threatCam != null)
             {
-                Rect camR = new Rect(barX + Mathf.Round((barW - 170f) * 0.5f), topCenterY, 170f, 24f);
+                Rect camR = new Rect(barX + Mathf.Round((barW - 190f) * 0.5f), topCenterY, 190f, 26f);
                 bool alert = threatCam.IsAlertWindow;
-                DrawBorderedBox(camR, new Color(0.10f, 0.10f, 0.14f, 0.86f), alert ? new Color(0.96f, 0.26f, 0.22f) : new Color(0.30f, 0.60f, 0.42f), 1);
+                Color cCol = alert ? new Color(0.98f, 0.26f, 0.22f) : new Color(0.30f, 0.82f, 0.52f);
+                DrawGlassPanel(camR, new Color(0.08f, 0.09f, 0.13f, 0.90f), cCol, null, 1);
 
-                float trackW = camR.width - 70f;
-                Rect track = new Rect(camR.x + 8f, camR.y + 9f, trackW, 6f);
+                float trackW = camR.width - 78f;
+                Rect track = new Rect(camR.x + 10f, camR.y + 10f, trackW, 6f);
                 DrawRect(track, new Color(1f, 1f, 1f, 0.16f));
                 float alertPart = Mathf.Clamp(threatCam.alertPortion, 0.2f, 0.95f);
-                DrawRect(new Rect(track.x, track.y, track.width * alertPart, track.height), new Color(0.82f, 0.16f, 0.12f, 0.85f));
+                DrawRect(new Rect(track.x, track.y, track.width * alertPart, track.height), new Color(0.86f, 0.18f, 0.14f, 0.88f));
                 float marker = track.x + track.width * threatCam.ScanPhase01;
                 DrawRect(new Rect(marker - 1.5f, track.y - 3f, 3f, track.height + 6f), Color.white);
 
-                GUI.color = alert ? new Color(1f, 0.58f, 0.52f) : new Color(0.62f, 1f, 0.76f);
-                GUI.Label(new Rect(camR.x + trackW + 12f, camR.y + 4f, 60f, 18f), alert ? "● 감시중" : "○ 사각", _nodeSubStyle);
+                GUI.color = alert ? new Color(1f, 0.58f, 0.52f) : new Color(0.58f, 1f, 0.74f);
+                GUI.Label(new Rect(camR.x + trackW + 14f, camR.y + 4f, 60f, 18f), alert ? "● 감시중" : "○ 사각", _nodeSubStyle);
                 GUI.color = Color.white;
-                topCenterY = camR.yMax + 4f;
             }
 
-            // ===== [v2.5] 주머니(미정산 장물) — 개수 · 예상 금액 · 배율 =====
-            if (manager.HasPocketLoot)
+            // ===== 3. 우상단: 현금 + [Tab] 강화 펄스 + 의뢰 메모 + 주머니 장물 (Slime Rancher / Schedule I / Digging 패턴) =====
+            float rightW = 236f;
+            float rightX = w - sideX - rightW;
+            int shownMoney = Mathf.RoundToInt(manager.DisplayMoney);
+            Rect cashCard = new Rect(rightX, topY, rightW, 66f);
+            DrawGlassPanel(cashCard, glassBg, new Color(0.96f, 0.82f, 0.34f, 0.45f), new Color(1f, 0.84f, 0.28f), 1);
+
+            Texture2D cashIc = LoadAiIcon("icon_price_cash");
+            if (cashIc != null)
             {
-                float pW = 214f;
-                Rect pR = new Rect(w - sideX - pW, topY + 32f, pW, 46f);
-                Color pBd = Color.Lerp(new Color(0.86f, 0.66f, 0.20f), new Color(1f, 0.92f, 0.44f), 0.5f + 0.5f * Mathf.Sin(Time.time * 4.2f));
-                DrawBorderedBox(pR, new Color(0.12f, 0.10f, 0.07f, 0.90f), pBd, manager.LootFlash01 > 0.01f ? 2 : 1);
-                GUI.color = new Color(1f, 0.90f, 0.45f);
-                GUI.Label(new Rect(pR.x + 10, pR.y + 3, 100, 20), $"주머니 {manager.PendingLootCount}개", _nodeSubStyle);
-                GUI.Label(new Rect(pR.x + 106, pR.y + 3, 100, 20), manager.LootMultiplierTag, _lightRight);
-                GUI.color = new Color(0.72f, 0.96f, 0.78f);
-                GUI.Label(new Rect(pR.x + 10, pR.y + 21, 194, 18), $"+{FormatCash(manager.PendingLootExpectedValue)} · 트럭에서 정산", _lightSmall);
-                GUI.color = Color.white;
-                // 다음 배율까지의 진행 바
-                Rect t2 = new Rect(pR.x + 10, pR.yMax - 5f, pR.width - 20f, 3f);
-                DrawRect(t2, new Color(1f, 1f, 1f, 0.14f));
-                DrawRect(new Rect(t2.x, t2.y, t2.width * manager.LootTierProgress01, t2.height), new Color(1f, 0.82f, 0.30f));
+                GUI.DrawTexture(new Rect(cashCard.x + 12f, cashCard.y + 13f, 38f, 38f), cashIc, ScaleMode.ScaleToFit);
             }
 
-            // ===== 3. 우상단: 의뢰 메모 [H] (기본 접힘 → 미니멀 칩) =====
-            bool showMemo = controller != null && controller.ShowHelp;
-            if (!showMemo)
+            GUI.color = new Color(1f, 0.92f, 0.50f);
+            GUI.Label(new Rect(cashCard.x + 56f, cashCard.y + 8f, rightW - 66f, 32f), FormatCash(shownMoney), _moneyBadgeStyle);
+            if (manager.CollectingPendingValue > 0)
             {
-                Rect chip = new Rect(w - sideX - 84, topY, 84, 26);
-                DrawBorderedBox(chip, glassBg, glassLine, 1);
-                GUI.color = new Color(0.86f, 0.90f, 0.96f);
-                GUI.Label(chip, "[H] 메모", _nodeSubStyle);
-                GUI.color = Color.white;
+                GUI.color = new Color(0.45f, 0.96f, 0.68f);
+                GUI.Label(new Rect(cashCard.x + 56f, cashCard.y + 40f, rightW - 68f, 18f), $"+{FormatCash(manager.CollectingPendingValue)} 정산 대기", _lightSmall);
             }
             else
             {
-                Rect postItRect = new Rect(w - sideX - 246, topY, 246, 74);
-                DrawBorderedBox(postItRect, glassBg, new Color(0.96f, 0.82f, 0.34f, 0.55f), 1);
+                GUI.color = new Color(0.62f, 0.68f, 0.78f);
+                GUI.Label(new Rect(cashCard.x + 56f, cashCard.y + 40f, rightW - 68f, 18f), manager.CurrentVehicleName, _lightSmall);
+            }
+            GUI.color = Color.white;
+
+            float rightNextY = cashCard.yMax + 7f;
+            int availUpgrades = manager.CountAffordableCashUpgrades();
+            if (availUpgrades > 0)
+            {
+                float p = 0.50f + 0.50f * Mathf.Sin(Time.time * 5.0f);
+                Rect tabChip = new Rect(rightX, rightNextY, rightW, 30f);
+                Color goldBd = Color.Lerp(new Color(0.88f, 0.68f, 0.18f), new Color(1f, 0.96f, 0.52f), p);
+                DrawRect(new Rect(tabChip.x - 1f, tabChip.y - 1f, tabChip.width + 2f, tabChip.height + 2f), new Color(1f, 0.84f, 0.24f, 0.14f + 0.14f * p));
+                DrawGlassPanel(tabChip, Color.Lerp(new Color(0.16f, 0.13f, 0.05f, 0.92f), new Color(0.24f, 0.19f, 0.06f, 0.94f), p), goldBd, goldBd, 2);
+                GUI.color = new Color(1f, 0.95f, 0.58f);
+                GUI.Label(tabChip, $"★ [Tab] 강화 가능 (+{availUpgrades})", _lightCenter);
+                GUI.color = Color.white;
+                rightNextY += 36f;
+            }
+
+            // 의뢰 메모 [H] (기본 미니멀 칩)
+            bool showMemo = controller != null && controller.ShowHelp;
+            if (!showMemo)
+            {
+                Rect chip = new Rect(w - sideX - 92f, rightNextY, 92f, 25f);
+                DrawGlassPanel(chip, glassBg, glassLine, null, 1);
+                GUI.color = new Color(0.86f, 0.90f, 0.96f);
+                GUI.Label(chip, "[H] 메모", _nodeSubStyle);
+                GUI.color = Color.white;
+                rightNextY += 30f;
+            }
+            else
+            {
+                Rect postItRect = new Rect(rightX - 10f, rightNextY, rightW + 10f, 76f);
+                DrawGlassPanel(postItRect, glassBg, new Color(0.96f, 0.82f, 0.34f, 0.65f), new Color(1f, 0.84f, 0.30f), 1);
                 GUI.color = new Color(1f, 0.90f, 0.45f);
-                GUI.Label(new Rect(postItRect.x + 10, postItRect.y + 6, 150, 18), "의뢰 메모 [H]", _lightSmall);
-                GUI.color = new Color(0.90f, 0.93f, 0.97f);
-                GUI.Label(new Rect(postItRect.x + 10, postItRect.y + 26, postItRect.width - 20, 22), manager.CurrentClientHint, _lightSmall);
+                GUI.Label(new Rect(postItRect.x + 12f, postItRect.y + 6f, 150f, 18f), "의뢰 메모 [H]", _lightSmall);
+                GUI.color = new Color(0.92f, 0.95f, 0.99f);
+                GUI.Label(new Rect(postItRect.x + 12f, postItRect.y + 26f, postItRect.width - 22f, 22f), manager.CurrentClientHint, _lightSmall);
                 string lostStatus = manager.FoundClientLostItem ? "● 반환 완료 (5성)"
                                   : manager.StoleDesignatedItem ? "! 분실물 슈킹됨"
                                   : "쓰레기 속 탐색 중";
                 GUI.color = manager.FoundClientLostItem ? new Color(0.40f, 0.94f, 0.65f)
                           : manager.StoleDesignatedItem ? new Color(1f, 0.46f, 0.42f)
                           : new Color(0.70f, 0.76f, 0.86f);
-                GUI.Label(new Rect(postItRect.x + 10, postItRect.y + 48, postItRect.width - 20, 18), lostStatus, _nodeSubStyle);
+                GUI.Label(new Rect(postItRect.x + 12f, postItRect.y + 48f, postItRect.width - 22f, 18f), lostStatus, _nodeSubStyle);
                 GUI.color = Color.white;
+                rightNextY += 82f;
             }
 
-            // ===== 4. 하단 중앙: 미니멀 다크 수거통 게이지 + [1][2] 슬롯 =====
+            // 주머니(미정산 장물)
+            if (manager.HasPocketLoot)
+            {
+                Rect pR = new Rect(rightX, rightNextY, rightW, 50f);
+                Color pBd = Color.Lerp(new Color(0.86f, 0.66f, 0.20f), new Color(1f, 0.92f, 0.44f), 0.5f + 0.5f * Mathf.Sin(Time.time * 4.2f));
+                DrawGlassPanel(pR, new Color(0.12f, 0.10f, 0.06f, 0.92f), pBd, pBd, manager.LootFlash01 > 0.01f ? 2 : 1);
+                Texture2D trIc = LoadAiIcon("icon_treasure");
+                if (trIc != null) GUI.DrawTexture(new Rect(pR.x + 10f, pR.y + 9f, 28f, 28f), trIc, ScaleMode.ScaleToFit);
+                GUI.color = new Color(1f, 0.90f, 0.45f);
+                GUI.Label(new Rect(pR.x + 42f, pR.y + 5f, 100f, 20f), $"주머니 {manager.PendingLootCount}개", _lightSmall);
+                GUI.Label(new Rect(pR.x + 132f, pR.y + 5f, 94f, 20f), manager.LootMultiplierTag, _lightRight);
+                GUI.color = new Color(0.72f, 0.96f, 0.78f);
+                GUI.Label(new Rect(pR.x + 42f, pR.y + 23f, 184f, 18f), $"+{FormatCash(manager.PendingLootExpectedValue)} · 트럭 정산", _lightSmall);
+                GUI.color = Color.white;
+                DrawGlossyBar(new Rect(pR.x + 10f, pR.yMax - 6f, pR.width - 20f, 4f), manager.LootTierProgress01, new Color(1f, 0.82f, 0.30f), new Color(1f, 1f, 1f, 0.14f));
+                rightNextY += 56f;
+            }
+
+            // ===== 4. 하단 중앙: 통합 3D 아이콘 액션 도크 + 다크 글래스 차량 컴퍼스 + 대형 배너 =====
             DrawBottomBinAndVehicleBar(w, h, botSafe);
             DrawVehicleCompass(w, h, botSafe);
             DrawBigEventBanner(w, h);
 
-            // ===== 5. [v2.5] 7단계 대저택 전용 설비/장비 스트립 =====
-            if (manager.IsMansionStage) DrawMansionStrip(w, h, sideX, topY);
+            // ===== 5. 7단계 대저택 전용 설비/장비 스트립 =====
+            if (manager.IsMansionStage) DrawMansionStrip(w, h, sideX, rightNextY);
 
-            // ===== 6. [v2.5] 장물 압수 배너 =====
+            // ===== 6. 장물 압수 배너 =====
             if (manager.ConfiscateFlash01 > 0.01f)
             {
                 float a = manager.ConfiscateFlash01;
-                Rect b = new Rect(w * 0.5f - 240f, h * 0.26f, 480f, 42f);
-                DrawBorderedBox(b, new Color(0.30f, 0.05f, 0.05f, 0.92f * a), new Color(1f, 0.35f, 0.30f, a), 2);
+                Rect b = new Rect(w * 0.5f - 240f, h * 0.26f, 480f, 44f);
+                DrawGlassPanel(b, new Color(0.30f, 0.05f, 0.05f, 0.92f * a), new Color(1f, 0.35f, 0.30f, a), new Color(1f, 0.32f, 0.28f, a), 2);
                 GUI.color = new Color(1f, 0.56f, 0.50f, a);
                 GUI.Label(b, manager.LastConfiscatedLootCount > 0
                     ? $"! 장물 {manager.LastConfiscatedLootCount}개 압수 · 청소 돈과 스킬은 그대로"
@@ -499,17 +607,17 @@ namespace TrashCleaner3D
             }
         }
 
-        /// <summary>[v2.5] 7단계: Z/X/N/V 설비 + 장착 장비를 화면 오른쪽에 컴팩트하게.</summary>
-        private void DrawMansionStrip(float w, float h, float sideX, float topY)
+        /// <summary>[v4.0] 7단계: Z/X/N/V 설비 + 장착 장비를 우측 하단에 겹침 없이 표시.</summary>
+        private void DrawMansionStrip(float w, float h, float sideX, float startY)
         {
-            float pw = 232f;
+            float pw = 236f;
             float px = w - sideX - pw;
-            float py = topY + (manager.HasPocketLoot ? 84f : 32f);
+            float py = startY;
             float rowH = 20f;
             Rect card = new Rect(px, py, pw, 12f + rowH * 4f + 10f + 18f + 14f);
-            DrawBorderedBox(card, new Color(0.09f, 0.08f, 0.07f, 0.86f), new Color(0.86f, 0.70f, 0.30f, 0.85f), 1);
+            DrawGlassPanel(card, new Color(0.07f, 0.08f, 0.11f, 0.88f), new Color(0.86f, 0.70f, 0.30f, 0.75f), new Color(0.95f, 0.78f, 0.28f), 1);
             GUI.color = new Color(1f, 0.90f, 0.55f);
-            GUI.Label(new Rect(card.x + 8, card.y + 2, pw - 16, 18), "저택 설비 [Z/X/N/V]", _nodeSubStyle);
+            GUI.Label(new Rect(card.x + 10, card.y + 3, pw - 16, 18), "저택 설비 [Z/X/N/V]", _lightSmall);
             GUI.color = Color.white;
 
             for (int i = 0; i < 4; i++)
@@ -518,30 +626,30 @@ namespace TrashCleaner3D
                 bool done = manager.IsFacilityDone(f);
                 int cost = manager.MansionFacilityCost(f);
                 bool afford = manager.Money >= cost;
-                float y = card.y + 20f + i * rowH;
+                float y = card.y + 22f + i * rowH;
                 GUI.color = done ? new Color(0.55f, 0.95f, 0.66f)
                           : afford ? new Color(1f, 0.92f, 0.58f) : new Color(0.62f, 0.64f, 0.70f);
-                GUI.Label(new Rect(card.x + 8, y, 22, 18), GamePrototypeManager.MansionFacilityKeys[i], _nodeSubStyle);
-                GUI.Label(new Rect(card.x + 32, y, 118, 18), GamePrototypeManager.MansionFacilityNames[i], _lightSmall);
-                GUI.Label(new Rect(card.x + 150, y, pw - 156, 18), done ? "완료" : $"${cost / 1000000f:0.#}M", _lightRight);
+                GUI.Label(new Rect(card.x + 10, y, 22, 18), GamePrototypeManager.MansionFacilityKeys[i], _nodeSubStyle);
+                GUI.Label(new Rect(card.x + 34, y, 118, 18), GamePrototypeManager.MansionFacilityNames[i], _lightSmall);
+                GUI.Label(new Rect(card.x + 152, y, pw - 160, 18), done ? "완료" : $"${cost / 1000000f:0.#}M", _lightRight);
                 GUI.color = Color.white;
             }
 
-            float my = card.y + 20f + 4f * rowH + 2f;
+            float my = card.y + 22f + 4f * rowH + 2f;
             GUI.color = new Color(0.92f, 0.96f, 1f);
-            GUI.Label(new Rect(card.x + 8, my, pw - 16, 18), "훔친 장비", _nodeSubStyle);
+            GUI.Label(new Rect(card.x + 10, my, pw - 16, 18), "훔친 장비", _nodeSubStyle);
             GUI.color = manager.HasTurboEngine ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
-            GUI.Label(new Rect(card.x + 8, my + 18, 100, 16), "터보 엔진", _lightSmall);
+            GUI.Label(new Rect(card.x + 10, my + 18, 96, 16), "터보 엔진", _lightSmall);
             GUI.color = manager.HasBlackCard ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
-            GUI.Label(new Rect(card.x + 86, my + 18, 80, 16), manager.HasBlackCard ? "블랙카드 [B]" : "블랙카드", _lightSmall);
+            GUI.Label(new Rect(card.x + 88, my + 18, 82, 16), manager.HasBlackCard ? "블랙카드 [B]" : "블랙카드", _lightSmall);
             GUI.color = manager.HasAntiGravCore ? new Color(0.55f, 1f, 0.86f) : new Color(0.55f, 0.58f, 0.64f);
-            GUI.Label(new Rect(card.x + 158, my + 18, 72, 16), "반중력", _lightSmall);
+            GUI.Label(new Rect(card.x + 162, my + 18, 70, 16), "반중력", _lightSmall);
             GUI.color = Color.white;
         }
 
         /// <summary>
-        /// [v1.8] 화면 아래 작은 컴퍼스 — 수거 차량(트럭) 방향과 거리만 보여 준다.
-        /// 수거통이 70% 이상 차면 더 진하게/가득 차면 펄스 — 글 없이 동선을 알려 준다.
+        /// [v4.0] 다크 글래스 차량 컴퍼스 — 수거통 70% 이상 시 부드럽게 표시.
+        /// 3D 차량 아이콘 + 회전 방향 화살표 + 거리(m)로 톤앤매너 통일!
         /// </summary>
         private void DrawVehicleCompass(float w, float h, float botSafe)
         {
@@ -557,24 +665,31 @@ namespace TrashCleaner3D
 
             bool full = manager.IsBinFull;
             float fill = manager.BinFill01;
-            if (!full && fill < 0.70f) return;   // 거의 빌 때는 안 보여 준다(화면 정리)
+            if (!full && fill < 0.70f) return;
 
             float cx = Mathf.Round(w * 0.5f);
-            float cy = Mathf.Round(h - botSafe - 82f);
-            Color accent = full ? Color.Lerp(new Color(0.96f, 0.42f, 0.20f), new Color(1f, 0.86f, 0.42f), 0.5f + 0.5f * Mathf.Sin(Time.time * 7f))
-                               : new Color(0.46f, 0.74f, 0.44f);
-            Rect chip = new Rect(cx - 56f, cy - 13f, 112f, 26f);
-            DrawPaperCard(chip, accent, 1);
+            float cy = Mathf.Round(h - botSafe - 74f);
+            Color accent = full ? Color.Lerp(new Color(0.98f, 0.36f, 0.22f), new Color(1f, 0.86f, 0.36f), 0.5f + 0.5f * Mathf.Sin(Time.time * 7f))
+                               : new Color(0.32f, 0.90f, 0.58f);
+            Rect chip = new Rect(cx - 72f, cy - 15f, 144f, 30f);
+            DrawGlassPanel(chip, new Color(0.055f, 0.070f, 0.105f, 0.88f), accent, null, full ? 2 : 1);
+
+            Texture2D vehIc = LoadAiIcon("icon_vehicle");
+            if (vehIc != null)
+            {
+                GUI.DrawTexture(new Rect(chip.x + 8f, chip.y + 4f, 22f, 22f), vehIc, ScaleMode.ScaleToFit);
+            }
 
             Matrix4x4 prev = GUI.matrix;
             Color prevCol = GUI.color;
             GUI.color = accent;
-            GUIUtility.RotateAroundPivot(ang, new Vector2(cx - 30f, cy));
-            GUI.Label(new Rect(cx - 46f, cy - 11f, 32f, 22f), "▶", _nodeSubStyle);
+            GUIUtility.RotateAroundPivot(ang, new Vector2(chip.x + 44f, cy));
+            GUI.Label(new Rect(chip.x + 30f, cy - 11f, 28f, 22f), "▶", _lightCenter);
             GUI.matrix = prev;
             GUI.color = prevCol;
-            GUI.color = new Color(0.26f, 0.21f, 0.15f);
-            GUI.Label(new Rect(cx - 10f, cy - 11f, 62f, 22f), $"차량 {dist:0}m", _nodeSubStyle);
+
+            GUI.color = full ? new Color(1f, 0.90f, 0.54f) : new Color(0.90f, 0.95f, 1f);
+            GUI.Label(new Rect(chip.x + 62f, cy - 11f, 74f, 22f), full ? $"정산 {dist:0}m" : $"차량 {dist:0}m", _lightSmall);
             GUI.color = Color.white;
         }
 
@@ -602,92 +717,155 @@ namespace TrashCleaner3D
             float by = 78f;
 
             Color prev = GUI.color;
-            Color bg = new Color(0.06f, 0.08f, 0.12f, 0.88f * alpha);
+            Color bg = new Color(0.055f, 0.070f, 0.105f, 0.90f * alpha);
             Color bd = manager.BigBannerColor;
             bd.a = alpha;
-            DrawBorderedBox(new Rect(bx, by, bw, bh), bg, bd, 2);
+            DrawGlassPanel(new Rect(bx, by, bw, bh), bg, bd, bd, 2);
 
             GUI.color = new Color(1f, 0.98f, 0.92f, alpha);
-            GUI.Label(new Rect(bx + 10f, by, bw - 20f, bh), manager.BigBannerText, _bigBannerStyle);
+            GUI.Label(new Rect(bx + 12f, by, bw - 24f, bh), manager.BigBannerText, _bigBannerStyle);
             GUI.color = prev;
         }
 
         private void DrawBottomBinAndVehicleBar(float w, float h, float botSafe)
         {
-            // [v2.2] 미니멀 다크 글래스 수거통 바 + [1][2] 슬롯 (불필요한 긴 차량 텍스트 바 & 중앙 FULL 배너 삭제!)
-            float bw = 280f;
-            float bx = Mathf.Round((w - bw) * 0.5f);
-            float by = Mathf.Round(h - botSafe - 42f);
+            // ===== [v4.0] 하단 중앙 통합 3D 아이콘 액션 도크 (수거통 + [1][2] 장비 + [Q][G] 액티브 + 실시간 버프) =====
+            bool hasQ = controller != null && manager.HasActiveMagnet;
+            bool hasG = controller != null && manager.HasActiveCloneRush;
 
-            Color glassBg = new Color(0.07f, 0.09f, 0.13f, 0.80f);
+            float binW = 264f;
+            float slotSz = 54f;
+            float gap = 7f;
+            int slotCount = 2 + (hasQ ? 1 : 0) + (hasG ? 1 : 0);
+            float totalDockW = binW + gap + slotCount * slotSz + (slotCount - 1) * gap;
+            float startX = Mathf.Round((w - totalDockW) * 0.5f);
+            float by = Mathf.Round(h - botSafe - slotSz);
+
+            Color glassBg = new Color(0.055f, 0.070f, 0.105f, 0.86f);
             bool inZone = controller != null && controller.SettlementZoneActive;
             bool full = manager.IsBinFull;
-            Color bd = inZone ? new Color(0.96f, 0.82f, 0.28f)
-                     : full ? Color.Lerp(new Color(0.90f, 0.26f, 0.20f), new Color(1f, 0.56f, 0.34f), 0.5f + 0.5f * Mathf.Sin(Time.time * 7f))
-                     : new Color(1f, 1f, 1f, 0.16f);
+            float fullPulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 7f);
+            Color binAccent = inZone ? new Color(1f, 0.84f, 0.28f)
+                            : full ? Color.Lerp(new Color(0.96f, 0.28f, 0.22f), new Color(1f, 0.60f, 0.36f), fullPulse)
+                            : new Color(0.30f, 0.78f, 0.98f);
 
-            Rect card = new Rect(bx, by, bw, 40f);
-            DrawBorderedBox(card, glassBg, bd, (inZone || full) ? 2 : 1);
+            // 1) 수거통 메인 카드
+            Rect binCard = new Rect(startX, by, binW, slotSz);
+            if (inZone || full)
+            {
+                DrawRect(new Rect(binCard.x - 1f, binCard.y - 1f, binCard.width + 2f, binCard.height + 2f),
+                    new Color(binAccent.r, binAccent.g, binAccent.b, 0.18f));
+            }
+            DrawGlassPanel(binCard, glassBg, (inZone || full) ? binAccent : new Color(1f, 1f, 1f, 0.16f), binAccent, (inZone || full) ? 2 : 1);
 
-            GUI.color = full ? new Color(1f, 0.54f, 0.44f) : new Color(0.90f, 0.93f, 0.98f);
-            GUI.Label(new Rect(card.x + 12, card.y + 4, 120, 20), $"{manager.CollectingCount} / {manager.BinCapacity}", _lightSmall);
+            Texture2D binIc = LoadAiIcon("icon_bin_cap");
+            if (binIc != null)
+            {
+                GUI.DrawTexture(new Rect(binCard.x + 11f, binCard.y + 9f, 34f, 34f), binIc, ScaleMode.ScaleToFit);
+            }
+
+            GUI.color = full ? new Color(1f, 0.56f, 0.46f) : Color.white;
+            GUI.Label(new Rect(binCard.x + 50f, binCard.y + 7f, 110f, 22f), $"{manager.CollectingCount} / {manager.BinCapacity}", _lightBold);
+
             if (manager.CollectingCount > 0)
             {
-                GUI.color = inZone ? new Color(1f, 0.88f, 0.36f) : new Color(0.55f, 0.94f, 0.72f);
-                string rightStr = inZone ? $"[RMB] {FormatCash(manager.CollectingPendingValue)}" : FormatCash(manager.CollectingPendingValue);
-                GUI.Label(new Rect(card.x + bw - 140, card.y + 4, 128, 20), rightStr, _lightRight);
+                GUI.color = inZone ? new Color(1f, 0.90f, 0.40f) : new Color(0.48f, 0.96f, 0.72f);
+                string rightStr = inZone ? $"[RMB] {FormatCash(manager.CollectingPendingValue)}" : $"+{FormatCash(manager.CollectingPendingValue)}";
+                GUI.Label(new Rect(binCard.x + 126f, binCard.y + 7f, binW - 136f, 22f), rightStr, _lightRight);
+            }
+            else if (inZone)
+            {
+                GUI.color = new Color(0.68f, 0.76f, 0.86f);
+                GUI.Label(new Rect(binCard.x + 126f, binCard.y + 7f, binW - 136f, 22f), "정산 구역", _lightRight);
             }
             GUI.color = Color.white;
 
-            Rect track = new Rect(card.x + 12, card.y + 26, bw - 24, 7);
-            DrawRect(track, new Color(1f, 1f, 1f, 0.14f));
-            Color fillC = full ? new Color(0.94f, 0.32f, 0.24f) : new Color(0.32f, 0.74f, 0.94f);
-            DrawRect(new Rect(track.x, track.y, track.width * manager.BinFill01, track.height), fillC);
+            Rect track = new Rect(binCard.x + 50f, binCard.y + 34f, binW - 62f, 10f);
+            DrawGlossyBar(track, manager.BinFill01, binAccent, new Color(1f, 1f, 1f, 0.12f));
 
-            // [1] / [2] 슬림 슬롯
+            // 2) [1] 그랩팩 & [2] 대걸레 3D 아이콘 슬롯
+            float sx = binCard.xMax + gap;
             bool isMop = manager.IsMopSlot;
-            Rect slot1 = new Rect(bx + bw + 8f, by, 44f, 40f);
-            Rect slot2 = new Rect(bx + bw + 56f, by, 44f, 40f);
-            DrawBorderedBox(slot1, glassBg, !isMop ? new Color(0.98f, 0.80f, 0.28f) : new Color(1f, 1f, 1f, 0.14f), !isMop ? 2 : 1);
-            GUI.color = !isMop ? new Color(1f, 0.90f, 0.45f) : new Color(0.60f, 0.65f, 0.72f);
-            GUI.Label(slot1, "1", _lightCenter);
+            string grabIcon = manager.HasBlackHole ? "icon_drone"
+                            : manager.HasOrbGun ? "icon_clone_rush"
+                            : manager.HasVacuum ? "icon_grab_magnet"
+                            : manager.HasBroom ? "icon_grab_turbo"
+                            : manager.HasTwoHand ? "icon_two_hand" : "icon_grab_speed";
+            string grabShort = manager.HasBlackHole ? "드론팩"
+                             : manager.HasOrbGun ? "복제팩"
+                             : manager.HasVacuum ? "자석팩"
+                             : manager.HasBroom ? "가속팩" : "그랩팩";
+            DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "1", grabShort, grabIcon, !isMop, true, manager.TurboBoostActive && !isMop, 0f, new Color(1f, 0.82f, 0.28f));
+            sx += slotSz + gap;
 
-            DrawBorderedBox(slot2, glassBg, isMop ? new Color(0.32f, 0.78f, 0.98f) : new Color(1f, 1f, 1f, 0.14f), isMop ? 2 : 1);
-            GUI.color = isMop ? new Color(0.45f, 0.88f, 1f) : new Color(0.60f, 0.65f, 0.72f);
-            GUI.Label(slot2, "2", _lightCenter);
+            DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "2", "대걸레", "icon_mop_scrub", isMop, true, false, 0f, new Color(0.32f, 0.84f, 1f));
+            sx += slotSz + gap;
 
-            // [v3.3] 액티브 스킬 미니 슬롯 ([Q] 자력 오버로드 / [G] 천수관음 폭주) + 골드 피버 배지
-            float ax = bx + bw + 108f;
-            if (controller != null && manager.HasActiveMagnet)
+            // 3) [Q] 초전도 EMP / [G] 천수관음 폭주 3D 아이콘 슬롯
+            if (hasQ)
             {
                 bool active = controller.ActiveMagnetRemaining > 0f;
                 bool ready = controller.ActiveMagnetCooldown <= 0f;
-                Rect qRect = new Rect(ax, by, 48f, 40f);
-                Color qBd = active ? new Color(0.92f, 0.46f, 1f) : ready ? new Color(0.76f, 0.36f, 1f) : new Color(1f, 1f, 1f, 0.14f);
-                DrawBorderedBox(qRect, glassBg, qBd, (active || ready) ? 2 : 1);
-                GUI.color = active ? new Color(1f, 0.72f, 1f) : ready ? new Color(0.86f, 0.56f, 1f) : new Color(0.55f, 0.58f, 0.65f);
-                string qTxt = active ? $"{controller.ActiveMagnetRemaining:0.0}" : ready ? "Q" : $"{controller.ActiveMagnetCooldown:0}";
-                GUI.Label(qRect, qTxt, _lightCenter);
-                ax += 52f;
+                float cd01 = ready ? 0f : Mathf.Clamp01(controller.ActiveMagnetCooldown / 18f);
+                string qSub = active ? $"{controller.ActiveMagnetRemaining:0.0}s" : ready ? "EMP" : $"{controller.ActiveMagnetCooldown:0}s";
+                DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "Q", qSub, "icon_emp_shock", false, ready, active, cd01, new Color(0.84f, 0.44f, 1f));
+                sx += slotSz + gap;
             }
-            if (controller != null && manager.HasActiveCloneRush)
+            if (hasG)
             {
                 bool active = controller.ActiveCloneRemaining > 0f;
                 bool ready = controller.ActiveCloneCooldown <= 0f;
-                Rect gRect = new Rect(ax, by, 48f, 40f);
-                Color gBd = active ? new Color(1f, 0.88f, 0.28f) : ready ? new Color(0.98f, 0.78f, 0.24f) : new Color(1f, 1f, 1f, 0.14f);
-                DrawBorderedBox(gRect, glassBg, gBd, (active || ready) ? 2 : 1);
-                GUI.color = active ? new Color(1f, 0.94f, 0.48f) : ready ? new Color(1f, 0.86f, 0.38f) : new Color(0.55f, 0.58f, 0.65f);
-                string gTxt = active ? $"{controller.ActiveCloneRemaining:0.0}" : ready ? "G" : $"{controller.ActiveCloneCooldown:0}";
-                GUI.Label(gRect, gTxt, _lightCenter);
-                ax += 52f;
+                float cd01 = ready ? 0f : Mathf.Clamp01(controller.ActiveCloneCooldown / 25f);
+                string gSub = active ? $"{controller.ActiveCloneRemaining:0.0}s" : ready ? "폭주" : $"{controller.ActiveCloneCooldown:0}s";
+                DrawActionSlot(new Rect(sx, by, slotSz, slotSz), "G", gSub, "icon_clone_rush", false, ready, active, cd01, new Color(1f, 0.86f, 0.26f));
             }
+
+            // 4) 도크 좌측: 실시간 활성 버프 칩 (골드 피버 ×3 · 터보 부스트 · 연속 피버 · 감사 버프)
+            float bxLeft = startX - gap;
             if (manager.GoldFeverTimer > 0f)
             {
-                Rect gf = new Rect(bx - 84f, by, 76f, 40f);
-                DrawBorderedBox(gf, new Color(0.24f, 0.18f, 0.04f, 0.88f), new Color(1f, 0.86f, 0.22f), 2);
-                GUI.color = new Color(1f, 0.92f, 0.36f);
-                GUI.Label(gf, $"×3 {manager.GoldFeverTimer:0.0}s", _lightCenter);
+                float gw = 98f;
+                bxLeft -= gw;
+                Rect gf = new Rect(bxLeft, by + 10f, gw, 34f);
+                DrawGlassPanel(gf, new Color(0.22f, 0.16f, 0.04f, 0.92f), new Color(1f, 0.86f, 0.24f), new Color(1f, 0.86f, 0.24f), 2);
+                Texture2D gIc = LoadAiIcon("icon_gold_bag");
+                if (gIc != null) GUI.DrawTexture(new Rect(gf.x + 8f, gf.y + 5f, 22f, 22f), gIc, ScaleMode.ScaleToFit);
+                GUI.color = new Color(1f, 0.94f, 0.44f);
+                GUI.Label(new Rect(gf.x + 32f, gf.y + 7f, gw - 36f, 20f), $"×3 {manager.GoldFeverTimer:0.0}s", _lightBold);
+                bxLeft -= gap;
+            }
+            if (manager.TurboBoostActive)
+            {
+                float tw = 96f;
+                bxLeft -= tw;
+                Rect tf = new Rect(bxLeft, by + 10f, tw, 34f);
+                DrawGlassPanel(tf, new Color(0.24f, 0.10f, 0.04f, 0.92f), new Color(1f, 0.56f, 0.18f), new Color(1f, 0.56f, 0.18f), 2);
+                Texture2D tIc = LoadAiIcon("icon_grab_turbo");
+                if (tIc != null) GUI.DrawTexture(new Rect(tf.x + 8f, tf.y + 5f, 22f, 22f), tIc, ScaleMode.ScaleToFit);
+                GUI.color = new Color(1f, 0.82f, 0.42f);
+                GUI.Label(new Rect(tf.x + 32f, tf.y + 7f, tw - 36f, 20f), "TURBO!", _lightBold);
+                bxLeft -= gap;
+            }
+            if (manager.HasFeverEngine && manager.ContinuousFever01 >= 0.12f)
+            {
+                float fw = 86f;
+                bxLeft -= fw;
+                Rect fr = new Rect(bxLeft, by + 10f, fw, 34f);
+                Color fCol = manager.IsFeverHot ? new Color(1f, 0.42f, 0.20f) : new Color(1f, 0.72f, 0.24f);
+                DrawGlassPanel(fr, glassBg, fCol, null, manager.IsFeverHot ? 2 : 1);
+                Texture2D fIc = LoadAiIcon("icon_fever");
+                if (fIc != null) GUI.DrawTexture(new Rect(fr.x + 6f, fr.y + 6f, 20f, 20f), fIc, ScaleMode.ScaleToFit);
+                DrawGlossyBar(new Rect(fr.x + 30f, fr.y + 13f, fw - 38f, 8f), manager.ContinuousFever01, fCol, new Color(1f, 1f, 1f, 0.14f));
+                bxLeft -= gap;
+            }
+            if (manager.TrustBuffTimer > 0.2f)
+            {
+                float bw2 = 94f;
+                bxLeft -= bw2;
+                Rect br = new Rect(bxLeft, by + 10f, bw2, 34f);
+                DrawGlassPanel(br, new Color(0.05f, 0.20f, 0.18f, 0.90f), new Color(0.32f, 0.96f, 0.78f), new Color(0.32f, 0.96f, 0.78f), 1);
+                GUI.color = new Color(0.62f, 1f, 0.86f);
+                GUI.Label(br, $"감사 {manager.TrustBuffTimer:0}s", _lightCenter);
             }
             GUI.color = Color.white;
         }
