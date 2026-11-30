@@ -201,17 +201,17 @@ namespace TrashCleaner3D
                 case V18Effect.TrashCluster: return $"더미 밀집 +{v * 100f:0.#}%";
                 case V18Effect.WaveBonus: return $"보너스 투입 +{v:0}";
                 case V18Effect.MegaDump: return level > 0 ? "메가 투하 해금!" : "대량 투하 잠김";
-                case V18Effect.GrabMagnet: return $"확률 자력 흡입 +{v * 100f:0.#}%";
+                case V18Effect.GrabMagnet: return $"확률 충격파 증발 +{v * 100f:0.#}%";
                 case V18Effect.CompactCrush: return $"확률 압축 큐브 +{v * 100f:0.#}%";
                 case V18Effect.RicochetGrab: return $"확률 반사 연타 +{v * 100f:0.#}%";
                 case V18Effect.ArmorBreaker: return $"확률 고압 파쇄 +{v * 100f:0.#}%";
                 case V18Effect.StaticArc: return $"확률 정전기 증발 +{v * 100f:0.#}%";
                 case V18Effect.OverheatCombo: return $"10콤보+ 오버히트 +{v * 100f:0.#}%";
-                case V18Effect.ActiveMagnet: return level > 0 ? "[Q] 자력 오버로드 해금 (18초)!" : "[Q] 자력 오버로드 잠김";
+                case V18Effect.ActiveMagnet: return level > 0 ? "[Q] 초전도 EMP 해금 (18초)!" : "[Q] 초전도 EMP 잠김";
                 case V18Effect.ActiveCloneRush: return level > 0 ? "[G] 천수관음 폭주 해금 (25초)!" : "[G] 천수관음 폭주 잠김";
                 case V18Effect.FieldButane: return level > 0 ? "줍는 중 확률로 부탄가스통 등장 (광역 폭발)!" : "부탄가스통 잠김";
                 case V18Effect.FieldGoldBag: return level > 0 ? "줍는 중 확률로 황금봉투 등장 (10초 단가 ×3)!" : "황금봉투 잠김";
-                case V18Effect.FieldVoidCapsule: return level > 0 ? "줍는 중 확률로 시공캡슐 등장 (5초 소용돌이)!" : "시공캡슐 잠김";
+                case V18Effect.FieldVoidCapsule: return level > 0 ? "줍는 중 확률로 EMP 캡슐 등장 (광역 즉시 증발)!" : "EMP 캡슐 잠김";
                 default: return "";
             }
         }
@@ -399,20 +399,20 @@ namespace TrashCleaner3D
             N("trash_1_2", "보물 매장량↑",    "고가치 비중 확장",         "고가치 등장 비중 +15%",     9, 1, 2, 3, 360000,   2.20f, "trash_1_1", 1, false, V18Effect.TrashRatio, 0.15f),
             N("trash_1_3", "금괴 잭팟",       "★ 금괴 잭팟 대박",        "금괴 수거 시 +100% 잭팟!",  9, 1, 3, 3, 6200000,  2.30f, "trash_1_2", 1, true,  V18Effect.HeavyJackpot, 1.00f),
 
-            // [v3.3] 그랩팩 3축 스킬 확장 (확률 발동 5종 / 패시브 1종 / 액티브 2종 — 밸런스 맞춤 비용 커브!)
-            N("grab_mag",     "자력 그립",      "확률 자력 흡입",          "수거 시 확률로 3.2m 끌어모음", 0, 0, 4, 3, 1200,    2.15f, "suction_0_0", 1, false, V18Effect.GrabMagnet, 0.10f),
+            // [v3.6] 끌어모으기 완전 제거 → 즉시 증발 EMP 충격파로 대체!
+            N("grab_mag",     "충격파 그립",    "확률 충격파 증발",          "수거 시 주변 2.6m 즉시 증발!", 0, 0, 4, 3, 1200,    2.15f, "suction_0_0", 1, false, V18Effect.GrabMagnet, 0.10f),
             N("grab_compact", "압축 그립",      "확률 압축 큐브",          "주변 4개를 1칸 큐브로 압축!", 2, 0, 4, 3, 3600,    2.20f, "bin_0_0",     1, false, V18Effect.CompactCrush, 0.10f),
             N("grab_static",  "정전기 손바닥",  "확률 정전기 스파크",      "수거 시 주변 잔쓰레기 감전!", 0, 1, 4, 3, 8500,    2.20f, "suction_1_0", 1, false, V18Effect.StaticArc, 0.10f),
             N("grab_rico",    "반사 그랩",      "확률 반사 연타",          "집은 뒤 옆 쓰레기 2~3연타!",  6, 0, 4, 3, 22000,   2.25f, "fever_0_0",   1, false, V18Effect.RicochetGrab, 0.08f),
             N("grab_armor",   "고압 파쇄",      "확률 고압 파쇄",          "단단한 쓰레기·박스 일격 분쇄!",1, 0, 4, 3, 48000,   2.25f, "bag_0_1",     1, false, V18Effect.ArmorBreaker, 0.12f),
             N("grab_heat",    "오버히트 연사",  "패시브: 오버히트 연사",   "10콤보+ 속도·치명타 가속!",   6, 1, 4, 3, 18000,   2.20f, "fever_1_0",   1, false, V18Effect.OverheatCombo, 0.08f),
-            N("act_magnet",   "★ [Q] 자력폭주", "★ 액티브 [Q]: 자력 오버로드","3초간 4.8m 끌어모아 한방 수거!",4, 0, 4, 1, 95000,   1.00f, "grab_mag",    1, true,  V18Effect.ActiveMagnet, 1.0f),
+            N("act_magnet",   "★ [Q] 초전도EMP","★ 액티브 [Q]: 초전도 EMP", "반경 5m 최대 32개 즉시 증발!", 4, 0, 4, 1, 95000,   1.00f, "grab_mag",    1, true,  V18Effect.ActiveMagnet, 1.0f),
             N("act_clones",   "★ [G] 천수관음", "★ 액티브 [G]: 천수관음 폭주","5초간 복제손 12개 2배속 폭주!", 4, 1, 4, 1, 650000,  1.00f, "gear_0_0",    1, true,  V18Effect.ActiveCloneRush, 1.0f),
 
             // [v3.5] 필드 특수 아이템 3종 해금 노드 (해금 후 줍다 보면 확률로 맵에 등장!)
-            N("field_butane", "★ 부탄가스통",   "★ 특템 해금: 부탄가스통",     "줍다 보면 부탄통 등장 → 대폭발!",  1, 1, 4, 1, 800,     1.00f, "bag_0_0",     1, true,  V18Effect.FieldButane, 1.0f),
-            N("field_gold",   "★ 황금봉투",     "★ 특템 해금: 황금 쓰레기봉투","줍다 보면 황금봉투 → 10초 단가×3!",9, 0, 4, 1, 6500,    1.00f, "bin_1_0",     1, true,  V18Effect.FieldGoldBag, 1.0f),
-            N("field_void",   "★ 시공캡슐",     "★ 특템 해금: 시공 진공 캡슐", "줍다 보면 시공캡슐 → 5초 소용돌이!",9, 1, 4, 1, 35000,   1.00f, "field_gold",  1, true,  V18Effect.FieldVoidCapsule, 1.0f),
+            N("field_butane", "★ 부탄가스통",   "★ 특템 해금: 부탄가스통",     "줍다 보면 부탄통 등장 → 대폭발!",   1, 1, 4, 1, 800,     1.00f, "bag_0_0",     1, true,  V18Effect.FieldButane, 1.0f),
+            N("field_gold",   "★ 황금봉투",     "★ 특템 해금: 황금 쓰레기봉투","줍다 보면 황금봉투 → 10초 단가×3!", 9, 0, 4, 1, 6500,    1.00f, "bin_1_0",     1, true,  V18Effect.FieldGoldBag, 1.0f),
+            N("field_void",   "★ EMP 캡슐",     "★ 특템 해금: 초전도 EMP 캡슐","줍다 보면 EMP캡슐 → 반경4.8m 증발!",9, 1, 4, 1, 35000,   1.00f, "field_gold",  1, true,  V18Effect.FieldVoidCapsule, 1.0f),
         };
 
         private static Dictionary<string, V18Node> _index;

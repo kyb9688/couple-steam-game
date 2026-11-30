@@ -106,6 +106,10 @@ namespace TrashCleaner3D
             Plan plan = GetPlan(stage);
 
             var placed = new List<Vector3>(64);
+            // [v3.6] 씬에 원래 있던 여분 박스/봉투를 먼저 전부 숨긴 뒤, plan.pileCount만큼만 정확히 활성화! (ST.1 정확히 2개!)
+            for (int i = 0; i < piles.Count; i++)
+                if (piles[i] != null) piles[i].gameObject.SetActive(false);
+
             if (piles.Count > 0)
             {
                 var list = ExpandTo(piles, plan.pileCount);
@@ -119,6 +123,9 @@ namespace TrashCleaner3D
                     placed.Add(p);
                 }
             }
+
+            for (int i = 0; i < stains.Count; i++)
+                if (stains[i] != null) stains[i].gameObject.SetActive(false);
 
             if (stains.Count > 0)
             {
@@ -150,7 +157,8 @@ namespace TrashCleaner3D
                 }
             }
 
-            ConvertStaticTrashPropsToAttackable(stage, plan.pileHp, _root);
+            if (stage > 1)
+                ConvertStaticTrashPropsToAttackable(stage, plan.pileHp, _root);
 
             // [v1.9] 분실물 보관 선반 + 의뢰인 분실물 1종 + 숨겨진 귀중품 + CCTV 활성화!
             BuildReturnShelf(mgr, stage, rooms);

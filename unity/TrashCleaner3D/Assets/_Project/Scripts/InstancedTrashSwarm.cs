@@ -22,8 +22,13 @@ namespace TrashCleaner3D
         public int WaveCount { get; private set; }
         public bool AllWavesSpawned => WaveIndex >= WaveCount;
         private const int SpawnCapacityMargin = 1600;
-        // [v2.0] 셀 숨김 팝인(리스폰 착시) 완전 제거 — 전량 처음부터 노출하고 섹터+절두체+저폴리로 60fps 유지!
+        // [v3.6] PC 본게임은 전량 노출(5000), WebGL 테스트 빌드는 3~7R 60fps 보장을 위해 셀당 30 + 거리 컬링!
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private const int ExposedMaxPerCell = 30;
+        private const float WebGLSectorCullDistSq = 18.5f * 18.5f;
+#else
         private const int ExposedMaxPerCell = 5000;
+#endif
         private const int MaxDynamicFlyingVisuals = 420;
         private const float SectorSizeXZ = 3.5f;
 
@@ -243,7 +248,14 @@ namespace TrashCleaner3D
             return false;
         }
 
-        private void Awake() { }
+        private void Awake()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // [v3.6] WebGL 3~7R 60fps 최적화: 그림자 비활성화 + 안티앨리어싱 경량화 (PC 본게임 무영향!)
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.antiAliasing = 0;
+#endif
+        }
 
         private IEnumerator Start()
         {
@@ -958,15 +970,17 @@ namespace TrashCleaner3D
         private Vector3 PushOutOfFurniture(Vector3 pos, RoomZoneDef room)
         {
             if (!IsInsideFurniture(pos)) return pos;
-            for (int tries = 0; tries < 10; tries++)
+            // [v3.6] 가구 밖으로 밀어낼 때 반드시 바닥 높이(room.floorY + 0.055f)로 착지시켜 공중 부양 버그 원천 차단!
+            float groundY = room.floorY + 0.055f + Random.Range(0f, 0.06f);
+            for (int tries = 0; tries < 12; tries++)
             {
                 Vector3 cand = new Vector3(
-                    Random.Range(room.minX + 0.2f, room.maxX - 0.2f),
-                    pos.y,
-                    Random.Range(room.minZ + 0.2f, room.maxZ - 0.2f));
+                    Random.Range(room.minX + 0.25f, room.maxX - 0.25f),
+                    groundY,
+                    Random.Range(room.minZ + 0.25f, room.maxZ - 0.25f));
                 if (!IsInsideFurniture(cand)) return cand;
             }
-            return pos;
+            return new Vector3(pos.x, groundY, pos.z);
         }
 
         public void SpawnForStage(int stage)
@@ -1113,11 +1127,10 @@ namespace TrashCleaner3D
                 );
             }
 
-            // [v1.9] 모든 스테이지 현관문 스윙 안전구역(안쪽 반경 1.7m 비워 시야·진입 확보!) + 가구 회피
+            // [v3.6] 현관문 스윙 안전구역 확보 + 공중 부양 유발하던 ST.1 침대 +0.56f 오프셋 삭제!
             if (_currentStageLayout == 1)
             {
                 if (pos.x > 1.25f && pos.x < 3.05f && pos.z > 2.15f) pos.z = Random.Range(-1.2f, 2.0f);
-                if (pos.x < -1.95f && pos.z < -1.10f) pos.y += 0.56f;
                 if (pos.x > -2.85f && pos.x < -0.10f && pos.z > 2.65f) pos.z = Random.Range(1.20f, 2.50f);
                 if (pos.x > -0.45f && pos.x < 1.45f && pos.z < -2.65f) pos.z = Random.Range(-2.55f, -1.35f);
             }
@@ -2276,6 +2289,9 @@ namespace TrashCleaner3D
                 if (hasFrustum)
                 {
                     if (_currentStageLayout == 7 && Mathf.Abs(sec.center.y - camY) > 3.6f) continue;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    if ((sec.center - mainCam.transform.position).sqrMagnitude > WebGLSectorCullDistSq) continue;
+#endif
                     if (!GeometryUtility.TestPlanesAABB(_frustumPlanes, sec.bounds)) continue;
                 }
                 RenderChunked(sec.chunks, sec.counts, _renderParams);

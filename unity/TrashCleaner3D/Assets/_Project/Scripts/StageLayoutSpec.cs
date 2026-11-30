@@ -159,7 +159,7 @@ namespace TrashCleaner3D
             {
                 stage = 2, themeName = "신축 아파트 (100m² · 박스 대폭발)", expandShell = true,
                 minX = -6.25f, maxX = 6.25f, minZ = -4.6f, maxZ = 3.4f,
-                ceilingHeight = 4.05f,
+                ceilingHeight = 4.32f, // 2.7m × 1.6배
                 wallColor = new Color(0.94f, 0.93f, 0.90f),
                 floorColor = new Color(0.80f, 0.70f, 0.55f),
                 accentColor = new Color(0.46f, 0.72f, 0.94f)
@@ -226,7 +226,7 @@ namespace TrashCleaner3D
             {
                 stage = 3, themeName = "200석 대형 식당 (135m² · 오염 집중)", expandShell = true,
                 minX = -7.5f, maxX = 7.5f, minZ = -6.5f, maxZ = 2.5f,
-                ceilingHeight = 3.4f,
+                ceilingHeight = 4.59f, // 2.7m × 1.7배
                 wallColor = new Color(0.88f, 0.84f, 0.76f),
                 floorColor = new Color(0.52f, 0.44f, 0.36f),
                 accentColor = new Color(0.94f, 0.52f, 0.22f)
@@ -287,7 +287,7 @@ namespace TrashCleaner3D
             {
                 stage = 4, themeName = "복층 펜트하우스 (169m² · 귀중품·보안)", expandShell = true,
                 minX = -6.5f, maxX = 6.5f, minZ = -10.1f, maxZ = 2.9f,
-                ceilingHeight = 4.2f,
+                ceilingHeight = 4.86f, // 2.7m × 1.8배
                 wallColor = new Color(0.95f, 0.92f, 0.86f),
                 floorColor = new Color(0.84f, 0.82f, 0.78f),
                 accentColor = new Color(0.92f, 0.76f, 0.30f)
@@ -348,7 +348,7 @@ namespace TrashCleaner3D
             {
                 stage = 5, themeName = "대형 물류 창고 (350m² · 초고내구)", expandShell = true,
                 minX = -12.5f, maxX = 12.5f, minZ = -10.5f, maxZ = 3.5f,
-                ceilingHeight = 5.4f,
+                ceilingHeight = 5.13f, // 2.7m × 1.9배
                 wallColor = new Color(0.70f, 0.71f, 0.70f),
                 floorColor = new Color(0.44f, 0.45f, 0.44f),
                 accentColor = new Color(0.96f, 0.62f, 0.18f)
@@ -419,7 +419,7 @@ namespace TrashCleaner3D
             {
                 stage = 6, themeName = "폐점 백화점 (300m² · 명품 노다지)", expandShell = true,
                 minX = -10.0f, maxX = 10.0f, minZ = -13.2f, maxZ = 1.8f,
-                ceilingHeight = 5.0f,
+                ceilingHeight = 5.40f, // 2.7m × 2.0배
                 wallColor = new Color(0.92f, 0.90f, 0.86f),
                 floorColor = new Color(0.86f, 0.84f, 0.80f),
                 accentColor = new Color(0.98f, 0.80f, 0.28f)
@@ -494,7 +494,7 @@ namespace TrashCleaner3D
             {
                 stage = 7, themeName = "재벌 회장 대저택 (500m² · 최종 총결산)", expandShell = true,
                 minX = -12.5f, maxX = 12.5f, minZ = -16.0f, maxZ = 4.0f,
-                ceilingHeight = 9.2f,
+                ceilingHeight = 11.4f, // 2.7m × 2.1배 감각 다층 개방감
                 wallColor = new Color(0.93f, 0.90f, 0.84f),
                 floorColor = new Color(0.84f, 0.81f, 0.76f),
                 accentColor = new Color(0.92f, 0.74f, 0.24f)

@@ -211,7 +211,7 @@ namespace TrashCleaner3D
                 : new Color(0.80f, 0.42f, 1f);
             string title = kind == CatalystKind.ButaneTank ? "★ 부탄가스통 출현!"
                 : kind == CatalystKind.GoldBag ? "★ 황금 쓰레기봉투 출현!"
-                : "★ 시공 진공 캡슐 출현!";
+                : "★ 초전도 EMP 캡슐 출현!";
 
             if (_fx != null) _fx.SpawnOpenPulse(landPos, true, 12);
             if (_manager.sfx != null) _manager.sfx.PlayPop(1.38f);
@@ -354,13 +354,17 @@ namespace TrashCleaner3D
             }
             else
             {
-                // 🌀 4) 시공 진공 캡슐: 5초간 미니 소용돌이 생성 → 반경 5m 쓰레기 한 점 집중!
-                SpawnVortexZone(p, 5.0f);
-                Color voidCol = new Color(0.76f, 0.36f, 1.0f, 0.96f);
-                if (_fx != null) _fx.SpawnGrabBurst(p, false, 14, true, false);
-                if (ctrl != null) ctrl.AddCameraShake(0.022f, 0.20f);
+                // ⚡ [v3.6] 초전도 EMP 캡슐 (끌어모으기 제거 → 반경 4.8m 즉시 대량 번개 증발 수거!)
+                _burstBuf.Clear();
+                int cap = Mathf.RoundToInt(36 * tierBonus);
+                int got = _manager.trashSwarm.CollectBurstAround(p, 4.8f, cap, playerDest, true, _burstBuf);
+                Color empCol = new Color(0.76f, 0.36f, 1.0f, 0.96f);
+                for (int i = 0; i < _burstBuf.Count && i < 16; i++)
+                    SpawnQuickBolt(p + Vector3.up * 0.14f, _burstBuf[i] + Vector3.up * 0.08f, empCol);
+                if (_fx != null) _fx.SpawnGrabBurst(p, false, 14, true, true);
+                if (ctrl != null) ctrl.AddCameraShake(0.026f, 0.22f);
                 if (_manager.sfx != null) _manager.sfx.PlayUpgrade();
-                _manager.ShowBigBanner("🌀 시공 소용돌이 5초! 반경 5m 집중", voidCol, 2.4f);
+                _manager.ShowBigBanner($"⚡ 초전도 EMP! +{got}개 즉시 증발", empCol, 2.4f);
             }
         }
 

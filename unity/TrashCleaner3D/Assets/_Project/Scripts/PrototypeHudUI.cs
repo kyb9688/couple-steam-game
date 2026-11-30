@@ -702,7 +702,7 @@ namespace TrashCleaner3D
                 Rect uiR = new Rect(cx - 170, cy - 22, 340, 40);
                 DrawPaperCard(uiR, new Color(0.24f, 0.52f, 0.80f), 2);
                 GUI.color = new Color(0.10f, 0.24f, 0.44f);
-                GUI.Label(uiR, "[Alt] 하단 테스트 버튼 선택 ON", _lightCenter);
+                GUI.Label(uiR, "[ [ ] 하단 테스트 버튼 선택 ON", _lightCenter);
                 GUI.color = Color.white;
                 return;
             }
@@ -753,67 +753,20 @@ namespace TrashCleaner3D
                 DrawRect(new Rect(pb.x + 1, pb.y + 1, (pb.width - 2) * controller.AimProgress01, pb.height - 2), new Color(0.92f, 0.74f, 0.18f));
             }
 
-            string prompt = null;
-            float promptW = 330f;
-            if (controller.AimTreasure != null)
-            {
-                var tr = controller.AimTreasure;
-                promptW = 470f;
-                prompt = tr.IsSpecialModule
-                    ? $"★ {tr.itemName} · [R] 훔쳐 장착 · [F] 반환"
-                    : $"★ {tr.itemName} · [R] 주머니 {manager.LootMultiplierIfNext:0.00}× · [F] 반환";
-            }
-            else if (controller.AimCctv != null && manager.Phase == GamePhase.Phase2_FloorMopping)
-            {
-                promptW = 360f;
-                prompt = "[LMB 꾹] CCTV 거품 분사 무력화 (25초)";
-            }
-            else if (controller.SettlementZoneActive && manager.CollectingCount > 0)
-            {
-                prompt = $"[RMB] {manager.CollectingCount}개 · ${manager.CollectingPendingValue:N0} ×{manager.VehicleEffectiveSettleMult:0.00}";
-            }
-            else if (controller.SettlementZoneActive && manager.CollectingCount <= 0)
-            {
-                prompt = $"{manager.CurrentVehicleName} · 비어있음";
-            }
-            else if (controller.AimDoor != null)
-            {
-                prompt = controller.AimDoor.IsOpen ? "[F] 현관문 닫기" : "[F] 현관문 열기";
-            }
-            else if (controller.NeedMouseShakeHint)
-            {
-                prompt = "누르기 + 마우스 좌우 흔들기";
-            }
-            else if (controller.AimIsPile)
-            {
-                prompt = "[LMB 클릭] 큰 봉투/박스 타격!";
-            }
-            else if (manager.IsBinFull)
-            {
-                prompt = manager.FillBinTag;
-            }
-
-            if (!string.IsNullOrEmpty(prompt))
-            {
-                Rect pr = new Rect(cx - promptW * 0.5f, cy + 28, promptW, 30);
-                DrawPaperCard(pr, controller.AimTreasure != null ? new Color(0.95f, 0.72f, 0.16f) : new Color(0.52f, 0.44f, 0.32f), controller.AimTreasure != null ? 2 : 1);
-                GUI.color = new Color(0.22f, 0.17f, 0.12f);
-                GUI.Label(pr, prompt, _lightCenter);
-                GUI.color = Color.white;
-            }
+            // [v3.6] 화면 중앙 흰색 설명칸 제거 — 조준점과 게이지만 깔끔하게 유지!
 
             // [v2.5] 우클릭 홀드 = 주머니: 채워지는 홀드 링
             if (controller.AimTreasure != null && controller.TreasureHold01 > 0.01f)
             {
                 float pw2 = 150f;
-                Rect hr = new Rect(cx - pw2 * 0.5f, cy + 62f, pw2, 10f);
+                Rect hr = new Rect(cx - pw2 * 0.5f, cy + 26f, pw2, 10f);
                 DrawBorderedBox(hr, new Color(0.10f, 0.09f, 0.06f, 0.86f), new Color(1f, 0.86f, 0.32f), 1);
                 DrawRect(new Rect(hr.x + 1, hr.y + 1, (hr.width - 2) * controller.TreasureHold01, hr.height - 2), new Color(1f, 0.80f, 0.24f));
             }
 
             if (controller.KioskActive)
             {
-                float fy = string.IsNullOrEmpty(prompt) ? cy + 32f : cy + 64f;
+                float fy = cy + 32f;
                 Rect fp = new Rect(cx - 225f, fy, 450f, 50f);
                 DrawPaperCard(fp, controller.KioskColor, 2);
 
@@ -930,8 +883,108 @@ namespace TrashCleaner3D
             return Mathf.Sqrt(dx * dx + dy * dy) - r;
         }
 
-        private static Texture2D GetNodeIcon(string id, int branch)
+        private static Dictionary<string, Texture2D> _aiIcons;
+
+        private static Texture2D LoadAiIcon(string iconName)
         {
+            if (_aiIcons == null) _aiIcons = new Dictionary<string, Texture2D>(32);
+            if (_aiIcons.TryGetValue(iconName, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>("SkillIcons/" + iconName);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                tex.wrapMode = TextureWrapMode.Clamp;
+            }
+            _aiIcons[iconName] = tex;
+            return tex;
+        }
+
+        private static string ResolveAiIconName(string id, int branch)
+        {
+            // 1) 코어 28노드 1:1 매핑
+            switch (id)
+            {
+                case "hold1": case "hold2": case "hold3": return "icon_grab_speed";
+                case "rad1": case "rad2": return "icon_grab_range";
+                case "broom": return "icon_grab_turbo";
+                case "vacuum": return "icon_grab_magnet";
+                case "fever": return "icon_fever";
+                case "bin1": case "bin2": case "bin3": return "icon_bin_cap";
+                case "price1": case "price2": case "combo": return "icon_price_cash";
+                case "cart": case "damas": case "truck1t": return "icon_vehicle";
+                case "speed1": case "speed2": return "icon_boot_speed";
+                case "mask1": case "mask2": return "icon_mask_oxygen";
+                case "mop": case "scrub": return "icon_mop_scrub";
+                case "fist1": case "fist2": return "icon_armor_break";
+                case "roomba": case "rspd1": case "rspd2": return "icon_roomba";
+            }
+
+            // 2) V18 확장 노드 effect 기반 1:1 매핑 (24종 3D 아이콘 전면 활용!)
+            var vn = UpgradeTreeV18.Get(id);
+            if (vn != null)
+            {
+                switch (vn.effect)
+                {
+                    case V18Effect.HoldSpeed: return "icon_grab_speed";
+                    case V18Effect.Radius: case V18Effect.GrabCount: case V18Effect.ChainRadius: case V18Effect.ChainCount: return "icon_grab_range";
+                    case V18Effect.CritChance: case V18Effect.ChainChance: return "icon_grab_turbo";
+                    case V18Effect.TwoHand: return "icon_two_hand";
+                    case V18Effect.OrbUnlock: case V18Effect.OrbPull: case V18Effect.OrbRadius: case V18Effect.OrbCharge:
+                    case V18Effect.OrbSize: case V18Effect.OrbCash: case V18Effect.OrbBurst: case V18Effect.OrbFly:
+                    case V18Effect.OrbAuto: case V18Effect.ActiveCloneRush: return "icon_clone_rush";
+                    case V18Effect.GrabMagnet: case V18Effect.ActiveMagnet: case V18Effect.FieldVoidCapsule: return "icon_emp_shock";
+                    case V18Effect.CompactCrush: return "icon_compact_cube";
+                    case V18Effect.RicochetGrab: return "icon_ricochet";
+                    case V18Effect.ArmorBreaker: case V18Effect.FistPower: case V18Effect.FistCritChance: case V18Effect.FistCritMult:
+                    case V18Effect.BurstFever: case V18Effect.BurstCash: case V18Effect.ChainUnlock: case V18Effect.HeavyDamage: return "icon_armor_break";
+                    case V18Effect.StaticArc: return "icon_static_arc";
+                    case V18Effect.OverheatCombo: return "icon_overheat";
+                    case V18Effect.BhUnlock: case V18Effect.BhRadius: case V18Effect.BhCount: case V18Effect.BhSpin:
+                    case V18Effect.BhDuration: case V18Effect.BhPull: return "icon_drone";
+                    case V18Effect.RoombaSpeed: case V18Effect.RoombaPickup: case V18Effect.RoombaDetect: case V18Effect.RoombaBattery: return "icon_roomba";
+                    case V18Effect.BinCap: return "icon_bin_cap";
+                    case V18Effect.Price: case V18Effect.ComboWindow: case V18Effect.SettleBonus: case V18Effect.SortBonus: case V18Effect.HeavyValue: return "icon_price_cash";
+                    case V18Effect.VehicleBulk: case V18Effect.VehicleMult: case V18Effect.BulkThreshold: case V18Effect.BulkSettle:
+                    case V18Effect.RemoteCooldown: case V18Effect.WhUnlock: case V18Effect.WhCash: case V18Effect.WhAuto: return "icon_vehicle";
+                    case V18Effect.ScrubSpeed: case V18Effect.ScrubRange: case V18Effect.StainReward: case V18Effect.ScrubFever: return "icon_mop_scrub";
+                    case V18Effect.MaskFilter: case V18Effect.StenchSlowResist: case V18Effect.BlurReduce:
+                    case V18Effect.OxygenUnlock: case V18Effect.OxygenPower: case V18Effect.OxygenMove: case V18Effect.OxygenFeverHold: return "icon_mask_oxygen";
+                    case V18Effect.MoveSpeed: return "icon_boot_speed";
+                    case V18Effect.FieldButane: return "icon_butane_bomb";
+                    case V18Effect.FieldGoldBag: return "icon_gold_bag";
+                    case V18Effect.FeverGain: case V18Effect.FeverHold: case V18Effect.FeverMax: case V18Effect.FeverPrice: return "icon_fever";
+                    case V18Effect.TrashCan: case V18Effect.TrashEwaste: case V18Effect.TrashBig: case V18Effect.TrashGold:
+                    case V18Effect.TrashRatio: case V18Effect.TrashDurability: case V18Effect.RarityBonus: case V18Effect.HeavyJackpot:
+                    case V18Effect.TrashDensity: case V18Effect.TrashCluster: case V18Effect.WaveBonus: case V18Effect.MegaDump: return "icon_treasure";
+                }
+            }
+
+            return branch switch
+            {
+                0 => "icon_grab_speed",
+                1 => "icon_armor_break",
+                2 => "icon_bin_cap",
+                3 => "icon_vehicle",
+                4 => "icon_drone",
+                5 => "icon_roomba",
+                6 => "icon_fever",
+                7 => "icon_mask_oxygen",
+                8 => "icon_mop_scrub",
+                _ => "icon_treasure"
+            };
+        }
+
+        private static Texture2D GetNodeIcon(string id, int branch, out bool isFullColor3D)
+        {
+            string aiName = ResolveAiIconName(id, branch);
+            var aiTex = LoadAiIcon(aiName);
+            if (aiTex != null)
+            {
+                isFullColor3D = true;
+                return aiTex;
+            }
+            isFullColor3D = false;
+
             if (_pixelIcons == null)
             {
                 _pixelIcons = new Dictionary<string, Texture2D>
@@ -951,28 +1004,6 @@ namespace TrashCleaner3D
                         float s3 = SdSeg(x, y, 0.24f, 0.04f, -0.18f, -0.72f, 0.13f);
                         return Mathf.Min(s1, Mathf.Min(s2, s3));
                     }),
-                    ["radius"] = MakeSmoothIcon((x, y) => {
-                        float r = Mathf.Sqrt(x * x + y * y);
-                        float outer = Mathf.Abs(r - 0.68f) - 0.075f;
-                        float mid = Mathf.Abs(r - 0.38f) - 0.065f;
-                        float dot = r - 0.14f;
-                        return Mathf.Min(outer, Mathf.Min(mid, dot));
-                    }),
-                    ["fist"] = MakeSmoothIcon((x, y) => {
-                        float core = SdBox(x, y, 0f, -0.05f, 0.44f, 0.38f, 0.16f);
-                        float wrist = SdBox(x, y, 0f, -0.55f, 0.24f, 0.20f, 0.08f);
-                        float k1 = SdCircle(x, y, -0.28f, 0.32f, 0.13f);
-                        float k2 = SdCircle(x, y, -0.09f, 0.36f, 0.13f);
-                        float k3 = SdCircle(x, y,  0.10f, 0.36f, 0.13f);
-                        float k4 = SdCircle(x, y,  0.29f, 0.31f, 0.12f);
-                        return Mathf.Min(Mathf.Min(core, wrist), Mathf.Min(Mathf.Min(k1, k2), Mathf.Min(k3, k4)));
-                    }),
-                    ["bag"] = MakeSmoothIcon((x, y) => {
-                        float body = SdBox(x, y, 0f, -0.15f, 0.50f, 0.48f, 0.18f);
-                        float handle = Mathf.Abs(SdCircle(x, y, 0f, 0.34f, 0.24f)) - 0.065f;
-                        if (y < 0.25f) handle = 1f;
-                        return Mathf.Min(body, handle);
-                    }),
                     ["dollar"] = MakeSmoothIcon((x, y) => {
                         float bar = SdSeg(x, y, 0f, -0.74f, 0f, 0.74f, 0.07f);
                         float top = Mathf.Abs(SdCircle(x, y, 0f, 0.26f, 0.26f)) - 0.08f;
@@ -980,98 +1011,50 @@ namespace TrashCleaner3D
                         float bot = Mathf.Abs(SdCircle(x, y, 0f, -0.26f, 0.26f)) - 0.08f;
                         if (x < -0.08f && y > -0.26f) bot = 1f;
                         return Mathf.Min(bar, Mathf.Min(top, bot));
-                    }),
-                    ["truck"] = MakeSmoothIcon((x, y) => {
-                        float cargo = SdBox(x, y, -0.18f, 0.12f, 0.44f, 0.34f, 0.08f);
-                        float cab = SdBox(x, y, 0.44f, 0.02f, 0.22f, 0.24f, 0.07f);
-                        float w1 = SdCircle(x, y, -0.32f, -0.36f, 0.17f);
-                        float w2 = SdCircle(x, y, 0.36f, -0.36f, 0.17f);
-                        return Mathf.Min(Mathf.Min(cargo, cab), Mathf.Min(w1, w2));
-                    }),
-                    ["cyclone"] = MakeSmoothIcon((x, y) => {
-                        float s1 = SdSeg(x, y, -0.58f, 0.54f, 0.58f, 0.54f, 0.10f);
-                        float s2 = SdSeg(x, y, -0.44f, 0.20f, 0.44f, 0.20f, 0.095f);
-                        float s3 = SdSeg(x, y, -0.28f, -0.14f, 0.28f, -0.14f, 0.09f);
-                        float s4 = SdSeg(x, y, -0.12f, -0.48f, 0.14f, -0.48f, 0.085f);
-                        return Mathf.Min(Mathf.Min(s1, s2), Mathf.Min(s3, s4));
-                    }),
-                    ["robot"] = MakeSmoothIcon((x, y) => {
-                        float disc = SdCircle(x, y, 0f, -0.04f, 0.62f);
-                        float eyeL = SdCircle(x, y, -0.22f, 0.10f, 0.11f);
-                        float eyeR = SdCircle(x, y,  0.22f, 0.10f, 0.11f);
-                        float ant = SdSeg(x, y, 0f, 0.52f, 0f, 0.78f, 0.06f);
-                        float body = Mathf.Max(disc, -Mathf.Min(eyeL, eyeR));
-                        return Mathf.Min(body, ant);
-                    }),
-                    ["flame"] = MakeSmoothIcon((x, y) => {
-                        float baseC = SdCircle(x, y, 0f, -0.20f, 0.44f);
-                        float tip = SdSeg(x, y, 0f, -0.10f, 0f, 0.68f, 0.24f * Mathf.Clamp01(1f - (y + 0.1f) * 0.85f));
-                        float inner = SdCircle(x, y, 0f, -0.28f, 0.16f);
-                        return Mathf.Max(Mathf.Min(baseC, tip), -inner);
-                    }),
-                    ["mask"] = MakeSmoothIcon((x, y) => {
-                        float face = SdCircle(x, y, 0f, 0.06f, 0.52f);
-                        float fL = SdCircle(x, y, -0.44f, -0.34f, 0.22f);
-                        float fR = SdCircle(x, y,  0.44f, -0.34f, 0.22f);
-                        float gL = SdCircle(x, y, -0.20f, 0.16f, 0.13f);
-                        float gR = SdCircle(x, y,  0.20f, 0.16f, 0.13f);
-                        return Mathf.Max(Mathf.Min(face, Mathf.Min(fL, fR)), -Mathf.Min(gL, gR));
-                    }),
-                    ["mop"] = MakeSmoothIcon((x, y) => {
-                        float stick = SdSeg(x, y, 0f, -0.10f, 0f, 0.74f, 0.075f);
-                        float head = SdBox(x, y, 0f, -0.26f, 0.54f, 0.14f, 0.06f);
-                        float pad = SdBox(x, y, 0f, -0.50f, 0.62f, 0.12f, 0.06f);
-                        return Mathf.Min(stick, Mathf.Min(head, pad));
-                    }),
-                    ["gem"] = MakeSmoothIcon((x, y) => {
-                        float d = Mathf.Abs(x) * 0.95f + Mathf.Abs(y) * 0.85f - 0.62f;
-                        float cutTop = y - 0.46f;
-                        return Mathf.Max(d, cutTop);
-                    }),
-                    ["boot"] = MakeSmoothIcon((x, y) => {
-                        float leg = SdBox(x, y, -0.18f, 0.20f, 0.22f, 0.44f, 0.08f);
-                        float foot = SdBox(x, y, 0.08f, -0.32f, 0.48f, 0.20f, 0.10f);
-                        return Mathf.Min(leg, foot);
                     })
                 };
             }
-
-            if (id.StartsWith("hold") || id.StartsWith("suction_0_0") || id.StartsWith("suction_0_2")) return _pixelIcons["speed"];
-            if (id.StartsWith("rad") || id.StartsWith("suction_0_1") || id.StartsWith("suction_0_3")) return _pixelIcons["radius"];
-            if (id == "broom" || id == "vacuum" || id.StartsWith("suction")) return _pixelIcons["hand"];
-            if (id.StartsWith("fist") || id.StartsWith("bag")) return _pixelIcons["fist"];
-            if (id.StartsWith("bin")) return _pixelIcons["bag"];
-            if (id.StartsWith("price") || id.StartsWith("combo")) return _pixelIcons["dollar"];
-            if (id == "cart" || id == "damas" || id == "truck1t" || id.StartsWith("vehicle")) return _pixelIcons["truck"];
-            if (id.StartsWith("gear")) return _pixelIcons["cyclone"];
-            if (id.StartsWith("roomba") || id.StartsWith("rspd")) return _pixelIcons["robot"];
-            if (id.StartsWith("fever")) return _pixelIcons["flame"];
-            if (id.StartsWith("speed")) return _pixelIcons["boot"];
-            if (id.StartsWith("mask") || id.StartsWith("oxygen")) return _pixelIcons["mask"];
-            if (id == "mop" || id == "scrub" || id.StartsWith("stain")) return _pixelIcons["mop"];
-            if (id.StartsWith("trash")) return _pixelIcons["gem"];
-            return branch switch
-            {
-                0 => _pixelIcons["hand"], 1 => _pixelIcons["fist"], 2 => _pixelIcons["bag"],
-                3 => _pixelIcons["truck"], 4 => _pixelIcons["cyclone"], 5 => _pixelIcons["robot"],
-                6 => _pixelIcons["flame"], 7 => _pixelIcons["mask"], 8 => _pixelIcons["mop"],
-                _ => _pixelIcons["gem"]
-            };
+            return _pixelIcons["hand"];
         }
 
-        private void DrawOrthogonalBranch(Vector2 a, Vector2 b, Color col, float width)
+        private void DrawOrthogonalBranch(Vector2 a, Vector2 b, Color col, float width, float nodeHalfSz)
         {
+            Vector2 segStart = a;
             if (Mathf.Abs(a.x - b.x) < 2f || Mathf.Abs(a.y - b.y) < 2f)
             {
                 DrawLine(a, b, col, width);
-                return;
             }
-            // 레퍼런스 스타일 깔끔한 직각 L자 가지!
-            Vector2 corner = Mathf.Abs(b.x - a.x) >= Mathf.Abs(b.y - a.y)
-                ? new Vector2(b.x, a.y)
-                : new Vector2(a.x, b.y);
-            DrawLine(a, corner, col, width);
-            DrawLine(corner, b, col, width);
+            else
+            {
+                // 깔끔한 직각 L자 연결 가지
+                Vector2 corner = Mathf.Abs(b.x - a.x) >= Mathf.Abs(b.y - a.y)
+                    ? new Vector2(b.x, a.y)
+                    : new Vector2(a.x, b.y);
+                DrawLine(a, corner, col, width);
+                DrawLine(corner, b, col, width);
+                segStart = corner;
+            }
+
+            // [v3.6] 선행 → 후속 방향 화살촉 (노드 테두리 직전에 표시해 선행 조건 흐름을 한눈에 파악!)
+            Vector2 delta = b - segStart;
+            float len = delta.magnitude;
+            if (len > nodeHalfSz + 8f && nodeHalfSz >= 14f)
+            {
+                Vector2 dir = delta / len;
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                float arrowSz = Mathf.Clamp(width * 2.1f + 2f, 4.5f, 8.5f);
+                Vector2 tip = b - dir * (nodeHalfSz + 2.5f);
+                // 3단 계단형 화살촉 (선명한 방향성!)
+                for (int step = 0; step < 3; step++)
+                {
+                    float back = step * (arrowSz * 0.34f);
+                    float halfW = (step + 1) * (arrowSz * 0.30f);
+                    Vector2 p = tip - dir * back;
+                    Vector2 p1 = p - perp * halfW;
+                    Vector2 p2 = p + perp * halfW;
+                    DrawLine(p1, p2, col, Mathf.Max(2f, arrowSz * 0.36f));
+                }
+            }
         }
 
         private void DrawUpgradeKioskTree(float w, float h, bool embeddedInHub)
@@ -1080,17 +1063,41 @@ namespace TrashCleaner3D
 
             float topPad = embeddedInHub ? 76f : 18f;
             float botPad = embeddedInHub ? 70f : 18f;
-            float pw = Mathf.Min(w - 28f, 1220f);
-            float ph = Mathf.Min(h - topPad - botPad, 720f);
+            float pw = Mathf.Min(w - 28f, 1240f);
+            float ph = Mathf.Min(h - topPad - botPad, 740f);
             Rect panel = new Rect(Mathf.Round((w - pw) * 0.5f), Mathf.Round(topPad + (h - topPad - botPad - ph) * 0.5f), pw, ph);
 
-            // [v2.2] 레퍼런스 스타일 초미니멀 다크 트리 패널 (긴 설명/헤더/10개 탭 바 전부 제거!)
-            DrawBorderedBox(panel, new Color(0.055f, 0.068f, 0.095f, 0.985f), new Color(1f, 1f, 1f, 0.16f), 2);
+            // [v3.6] 프리미엄 다크 메탈릭 3D 스킬 트리 패널
+            DrawBorderedBox(panel, new Color(0.048f, 0.058f, 0.084f, 0.985f), new Color(0.38f, 0.54f, 0.78f, 0.35f), 2);
 
-            // 상단 미니멀 헤더: 좌측 '강화', 우측 '$돈' + 닫기 'X'만!
+            // 상단 헤더: 좌측 '강화' + 상태 범례 + 우측 '$돈' + 닫기 'X'
             Rect hdr = new Rect(panel.x + 14, panel.y + 10, panel.width - 28, 38);
-            GUI.color = new Color(0.94f, 0.96f, 1f);
-            GUI.Label(new Rect(hdr.x + 4, hdr.y + 4, 140, 30), "강화", _kioskHeaderStyle);
+            GUI.color = new Color(0.95f, 0.97f, 1f);
+            GUI.Label(new Rect(hdr.x + 4, hdr.y + 4, 120, 30), "강화 트리", _kioskHeaderStyle);
+
+            // [v3.6] 한눈에 구분되는 4-상태 범례 (구매가능 vs 돈 부족 vs 완료 vs 선행방향)
+            if (hdr.width >= 680f)
+            {
+                float lx = hdr.x + 132f;
+                float ly = hdr.y + 11f;
+                DrawRect(new Rect(lx, ly + 3f, 10, 10), new Color(1f, 0.84f, 0.24f));
+                GUI.color = new Color(1f, 0.92f, 0.55f);
+                GUI.Label(new Rect(lx + 14, ly - 1f, 70, 18), "구매가능", _lightSmall);
+
+                lx += 82f;
+                DrawRect(new Rect(lx, ly + 3f, 10, 10), new Color(0.32f, 0.36f, 0.44f));
+                GUI.color = new Color(0.62f, 0.66f, 0.74f);
+                GUI.Label(new Rect(lx + 14, ly - 1f, 70, 18), "돈 부족", _lightSmall);
+
+                lx += 78f;
+                DrawRect(new Rect(lx, ly + 3f, 10, 10), new Color(0.32f, 0.96f, 0.58f));
+                GUI.color = new Color(0.50f, 1f, 0.72f);
+                GUI.Label(new Rect(lx + 14, ly - 1f, 60, 18), "완료", _lightSmall);
+
+                lx += 66f;
+                GUI.color = new Color(0.68f, 0.78f, 0.92f);
+                GUI.Label(new Rect(lx, ly - 1f, 170, 18), "▶ 화살표 = 선행→후속", _lightSmall);
+            }
 
             float closeW = embeddedInHub ? 0f : 38f;
             Rect cashR = new Rect(hdr.xMax - closeW - 188f, hdr.y + 2, 180f, 34f);
@@ -1109,9 +1116,9 @@ namespace TrashCleaner3D
                 if (GUI.Button(closeR, GUIContent.none, GUIStyle.none)) manager.CloseUpgradeKiosk();
             }
 
-            // 전체 뷰포트 캔버스 (화면의 90% 이상을 시원하게 트리에 할애!)
+            // 전체 뷰포트 캔버스
             Rect view = new Rect(panel.x + 12, hdr.yMax + 8f, panel.width - 24, panel.yMax - hdr.yMax - 20f);
-            DrawBorderedBox(view, new Color(0.042f, 0.052f, 0.075f, 0.99f), new Color(1f, 1f, 1f, 0.10f), 1);
+            DrawBorderedBox(view, new Color(0.036f, 0.044f, 0.066f, 0.99f), new Color(1f, 1f, 1f, 0.10f), 1);
 
             Event e = Event.current;
             Vector2 mPos = e.mousePosition;
@@ -1120,7 +1127,7 @@ namespace TrashCleaner3D
             Vector2 viewLocalCenter = new Vector2(view.width * 0.5f, view.height * 0.5f);
             float scale = _treeZoom;
             Vector2 localCenter = viewLocalCenter + _treePan;
-            float nodeSz = Mathf.Round(52f * scale);
+            float nodeSz = Mathf.Round(58f * scale);
 
             var nodes = BuildTreeNodes();
             var idToIdx = new Dictionary<string, int>(nodes.Count);
@@ -1188,22 +1195,23 @@ namespace TrashCleaner3D
 
             scale = _treeZoom;
             localCenter = viewLocalCenter + _treePan;
-            nodeSz = Mathf.Round(52f * scale);
-            float affordPulse = 0.55f + 0.45f * Mathf.Sin(Time.time * 5.2f);
+            nodeSz = Mathf.Round(58f * scale);
+            float nodeHalf = nodeSz * 0.5f;
+            float affordPulse = 0.50f + 0.50f * Mathf.Sin(Time.time * 5.0f);
             string hoveredId = hoveredIdx >= 0 ? nodes[hoveredIdx].id : null;
             string hoveredParentId = hoveredIdx >= 0 ? nodes[hoveredIdx].parentId : null;
 
             Rect viewLocalBounds = new Rect(0f, 0f, view.width, view.height);
             GUI.BeginGroup(view);
 
-            // 미세한 도트/격자 배경 (레퍼런스 감성)
+            // 미세한 격자 배경
             float gridStep = Mathf.Max(28f, 76f * scale);
             for (float gx = Mathf.Repeat(_treePan.x + view.width * 0.5f, gridStep); gx < view.width; gx += gridStep)
-                DrawRect(new Rect(gx, 0f, 1f, view.height), new Color(1f, 1f, 1f, 0.04f));
+                DrawRect(new Rect(gx, 0f, 1f, view.height), new Color(1f, 1f, 1f, 0.035f));
             for (float gy = Mathf.Repeat(_treePan.y + view.height * 0.5f, gridStep); gy < view.height; gy += gridStep)
-                DrawRect(new Rect(0f, gy, view.width, 1f), new Color(1f, 1f, 1f, 0.04f));
+                DrawRect(new Rect(0f, gy, view.width, 1f), new Color(1f, 1f, 1f, 0.035f));
 
-            // 1) 깔끔한 직각(L자) 연결 가지
+            // 1) 직각(L자) 연결 가지 + 선행→후속 방향 화살촉
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (!visible[i]) continue;
@@ -1218,14 +1226,15 @@ namespace TrashCleaner3D
 
                 bool isLink = hoveredId != null && (n.id == hoveredId || n.parentId == hoveredId);
                 Color lineCol = isLink ? new Color(1f, 0.90f, 0.34f, 1f)
-                              : n.level > 0 ? new Color(n.accent.r, n.accent.g, n.accent.b, 0.85f)
-                              : n.unlocked ? new Color(n.accent.r, n.accent.g, n.accent.b, 0.50f)
-                              : new Color(0.35f, 0.40f, 0.50f, 0.30f);
-                float lineW = isLink ? 3.5f : n.level > 0 ? 2.6f : 1.8f;
-                DrawOrthogonalBranch(pPos, nPos, lineCol, lineW);
+                              : n.level > 0 ? new Color(0.32f, 0.92f, 0.58f, 0.85f)
+                              : n.affordable ? new Color(1f, 0.84f, 0.28f, 0.78f)
+                              : n.unlocked ? new Color(0.42f, 0.48f, 0.60f, 0.42f)
+                              : new Color(0.24f, 0.28f, 0.36f, 0.26f);
+                float lineW = isLink ? 3.5f : n.level > 0 ? 2.6f : n.affordable ? 2.3f : 1.6f;
+                DrawOrthogonalBranch(pPos, nPos, lineCol, lineW, nodeHalf);
             }
 
-            // 2) 정사각형 픽셀아트 아이콘 노드 (글자 0개! 아이콘 + 하단 레벨 점만!)
+            // 2) [v3.6] 3D 고퀄리티 스킬 아이콘 노드 (4-상태 명확 구분 + 모든 노드 하단 레벨 바 점등!)
             TreeNodeDef? hovered = null;
             for (int i = 0; i < nodes.Count; i++)
             {
@@ -1236,47 +1245,79 @@ namespace TrashCleaner3D
 
                 bool isLineage = hoveredId != null && (n.id == hoveredId || n.id == hoveredParentId || n.parentId == hoveredId);
                 bool isMax = n.level >= n.maxLevel;
+                bool canBuy = n.unlocked && !isMax && n.affordable;
 
-                Color bg = !n.unlocked ? new Color(0.08f, 0.10f, 0.14f, 0.96f)
-                         : isMax ? Color.Lerp(new Color(0.08f, 0.24f, 0.16f), n.accent, 0.22f)
-                         : n.affordable ? Color.Lerp(new Color(0.18f, 0.15f, 0.07f), new Color(0.32f, 0.25f, 0.09f), affordPulse)
-                         : Color.Lerp(new Color(0.10f, 0.12f, 0.18f), n.accent, 0.16f);
+                // 구매 가능 노드에만 은은한 황금빛 외곽 글로우! (돈 부족 시 글로우 0!)
+                if (canBuy)
+                {
+                    float gPad = 3f;
+                    DrawRect(new Rect(r.x - gPad, r.y - gPad, r.width + gPad * 2f, r.height + gPad * 2f),
+                        new Color(1f, 0.82f, 0.22f, 0.18f + 0.18f * affordPulse));
+                }
 
-                Color bd = isLineage ? new Color(1f, 0.92f, 0.34f)
-                         : !n.unlocked ? new Color(0.24f, 0.28f, 0.36f)
-                         : isMax ? new Color(0.34f, 0.95f, 0.60f)
-                         : n.affordable ? Color.Lerp(n.accent, new Color(1f, 0.90f, 0.30f), affordPulse)
-                         : n.accent;
+                Color bg = !n.unlocked ? new Color(0.055f, 0.062f, 0.085f, 0.96f)
+                         : isMax ? new Color(0.055f, 0.18f, 0.12f, 0.98f)
+                         : canBuy ? Color.Lerp(new Color(0.14f, 0.12f, 0.05f, 0.98f), new Color(0.24f, 0.19f, 0.07f, 0.98f), affordPulse)
+                         : new Color(0.080f, 0.090f, 0.118f, 0.96f); // 해금됐지만 돈 부족 → 어두운 슬레이트
 
-                DrawBorderedBox(r, bg, bd, (isLineage || n.affordable) ? 3 : n.isMilestone ? 2 : 1);
+                Color bd = isLineage ? new Color(1f, 0.94f, 0.36f)
+                         : !n.unlocked ? new Color(0.18f, 0.21f, 0.28f)
+                         : isMax ? new Color(0.30f, 0.96f, 0.58f)
+                         : canBuy ? Color.Lerp(new Color(0.95f, 0.78f, 0.22f), new Color(1f, 0.96f, 0.55f), affordPulse)
+                         : new Color(0.28f, 0.32f, 0.40f); // 돈 부족 → 무채색 어두운 테두리 (절대 발광 X!)
 
-                // 중앙 픽셀아트 아이콘
-                Texture2D icon = GetNodeIcon(n.id, n.branch);
+                int borderW = (isLineage || canBuy) ? 3 : isMax ? 2 : n.isMilestone ? 2 : 1;
+                DrawBorderedBox(r, bg, bd, borderW);
+
+                // 3D 고퀄리티 아이콘 (구매가능/완료만 풀컬러, 돈 부족은 어둡게, 잠금은 진하게 어둡게!)
+                Texture2D icon = GetNodeIcon(n.id, n.branch, out bool is3D);
                 if (icon != null && nodeSz >= 18f)
                 {
-                    float pad = Mathf.Round(nodeSz * 0.18f);
-                    Rect ir = new Rect(r.x + pad, r.y + pad - 2f, r.width - pad * 2f, r.height - pad * 2f);
-                    GUI.color = !n.unlocked ? new Color(0.42f, 0.48f, 0.58f, 0.72f)
-                              : isMax ? new Color(0.55f, 1f, 0.72f)
-                              : n.affordable ? Color.Lerp(n.accent, Color.white, 0.45f)
-                              : n.accent;
+                    float pad = Mathf.Round(nodeSz * (is3D ? 0.11f : 0.18f));
+                    float pipReserve = nodeSz >= 20f ? 6f : 0f;
+                    Rect ir = new Rect(r.x + pad, r.y + pad - 1f, r.width - pad * 2f, r.height - pad * 2f - pipReserve);
+                    if (is3D)
+                    {
+                        GUI.color = !n.unlocked ? new Color(0.26f, 0.28f, 0.34f, 0.55f)
+                                  : isMax ? Color.white
+                                  : canBuy ? Color.white
+                                  : new Color(0.46f, 0.48f, 0.54f, 0.78f);
+                    }
+                    else
+                    {
+                        GUI.color = !n.unlocked ? new Color(0.32f, 0.36f, 0.44f, 0.60f)
+                                  : isMax ? new Color(0.50f, 1f, 0.70f)
+                                  : canBuy ? Color.Lerp(n.accent, Color.white, 0.45f)
+                                  : new Color(0.45f, 0.48f, 0.54f, 0.78f);
+                    }
                     GUI.DrawTexture(ir, icon, ScaleMode.ScaleToFit);
                     GUI.color = Color.white;
                 }
 
-                // 하단 작은 레벨 점 (글자 없이 레벨 시각화!)
-                if (nodeSz >= 30f && n.maxLevel > 1)
+                // [v3.6] 하단 레벨 인디케이터 — 1레벨 노드 포함 모든 노드에서 강화 시 확실히 점등!
+                if (nodeSz >= 20f)
                 {
-                    int dots = Mathf.Min(n.maxLevel, 5);
-                    float dotSz = Mathf.Max(3f, Mathf.Round(4.5f * scale));
-                    float gap = dotSz + 2.5f;
-                    float totalW = dots * dotSz + (dots - 1) * 2.5f;
-                    float dx = r.x + (r.width - totalW) * 0.5f;
-                    float dy = r.yMax - dotSz - 4f;
-                    for (int d = 0; d < dots; d++)
+                    float barH = Mathf.Max(3.5f, Mathf.Round(4.5f * scale));
+                    float dy = r.yMax - barH - 3.5f;
+                    if (n.maxLevel <= 1)
                     {
-                        Color dc = d < n.level ? new Color(0.45f, 1f, 0.65f) : new Color(1f, 1f, 1f, 0.22f);
-                        DrawRect(new Rect(dx + d * gap, dy, dotSz, dotSz), dc);
+                        float barW = Mathf.Round(r.width * 0.58f);
+                        float dx = r.x + (r.width - barW) * 0.5f;
+                        Color dc = n.level >= 1 ? new Color(0.32f, 1f, 0.58f) : new Color(1f, 1f, 1f, 0.16f);
+                        DrawRect(new Rect(dx, dy, barW, barH), dc);
+                    }
+                    else
+                    {
+                        int dots = Mathf.Min(n.maxLevel, 5);
+                        float dotSz = Mathf.Max(4f, Mathf.Round(5.2f * scale));
+                        float gap = 2.5f;
+                        float totalW = dots * dotSz + (dots - 1) * gap;
+                        float dx = r.x + (r.width - totalW) * 0.5f;
+                        for (int d = 0; d < dots; d++)
+                        {
+                            Color dc = d < n.level ? new Color(0.35f, 1f, 0.60f) : new Color(1f, 1f, 1f, 0.18f);
+                            DrawRect(new Rect(dx + d * (dotSz + gap), dy, dotSz, barH), dc);
+                        }
                     }
                 }
 
@@ -1284,16 +1325,16 @@ namespace TrashCleaner3D
             }
 
             // 3) 중앙 시작 코어 슬롯
-            float coreSz = Mathf.Round(56f * scale);
+            float coreSz = Mathf.Round(62f * scale);
             Rect coreR = new Rect(localCenter.x - coreSz * 0.5f, localCenter.y - coreSz * 0.5f, coreSz, coreSz);
             if (viewLocalBounds.Overlaps(coreR))
             {
-                DrawBorderedBox(coreR, new Color(0.18f, 0.15f, 0.08f), new Color(1f, 0.86f, 0.34f), 2);
-                Texture2D cIcon = GetNodeIcon("price1", 2);
+                DrawBorderedBox(coreR, new Color(0.16f, 0.13f, 0.06f), new Color(1f, 0.86f, 0.34f), 2);
+                Texture2D cIcon = GetNodeIcon("price1", 2, out bool core3D);
                 if (cIcon != null)
                 {
-                    float cp = Mathf.Round(coreSz * 0.20f);
-                    GUI.color = new Color(1f, 0.90f, 0.42f);
+                    float cp = Mathf.Round(coreSz * (core3D ? 0.12f : 0.20f));
+                    GUI.color = core3D ? Color.white : new Color(1f, 0.90f, 0.42f);
                     GUI.DrawTexture(new Rect(coreR.x + cp, coreR.y + cp, coreR.width - cp * 2f, coreR.height - cp * 2f), cIcon, ScaleMode.ScaleToFit);
                     GUI.color = Color.white;
                 }
@@ -1450,10 +1491,12 @@ namespace TrashCleaner3D
         {
             switch (id)
             {
-                case "hold1": case "hold2": case "hold3": return $"현재 홀드 {manager.EffectiveHoldDuration:0.00}초";
+                case "hold1": case "hold2": case "hold3":
+                    int curPct = Mathf.RoundToInt(100f / Mathf.Max(0.05f, manager.EffectiveHoldDuration));
+                    return $"현재 그랩 속도 {curPct}% (레벨업 시 속도 % 가속)";
                 case "rad1": case "rad2": return $"현재 반경 {manager.SweepRadius:0.00}m · 줍기 사거리 {manager.PickupReach:0.00}m · 동시 {manager.AutoGrabPerTick}개";
-                case "broom": return "반경·사거리 대폭 확장 · 동시 3개+ 쓸어담기 · 홀드 4% 단축";
-                case "vacuum": return "광역 흡입 + 원거리 사거리 확장 · 수거통 용량 ×2!";
+                case "broom": return "★ 5콤보마다 3초 터보 부스트(+35% 가속 · 화염 이펙트)! 그랩 속도 +16% · 반경 확장";
+                case "vacuum": return "★ 줍기마다 주변 1.35m 쓰레기 2개 추가 클럼프 흡입! 그랩 속도 +28% · 수거통 ×2";
                 case "fever": return $"Lv.{manager.LvFever}/3 · 범위·속도·수익 증폭";
                 case "bin1": case "bin2": case "bin3": return $"현재 최대 {manager.BinCapacity:N0}개 휴대";
                 case "price1": case "price2": return $"쓰레기 수익 배율 ×{manager.EffectiveTrashPriceMult:0.00}";

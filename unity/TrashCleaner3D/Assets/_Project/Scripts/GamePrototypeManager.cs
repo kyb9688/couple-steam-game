@@ -236,6 +236,8 @@ namespace TrashCleaner3D
         public float RicochetGrabChance => Mathf.Clamp(V18Sum(V18Effect.RicochetGrab), 0f, 0.26f);
         public float ArmorBreakerChance => Mathf.Clamp(V18Sum(V18Effect.ArmorBreaker), 0f, 0.38f);
         public float StaticArcChance => Mathf.Clamp(V18Sum(V18Effect.StaticArc), 0f, 0.32f);
+        public bool TurboBoostActive { get; set; }
+        public float TurboBoostSpeedBonus => TurboBoostActive ? 0.35f : 0f;
         public bool OverheatActive { get; set; }
         public float OverheatSpeedBonus => OverheatActive ? Mathf.Clamp(V18Sum(V18Effect.OverheatCombo), 0f, 0.24f) : 0f;
         public float OverheatCritBonus => OverheatActive ? Mathf.Clamp(V18Sum(V18Effect.OverheatCombo) * 0.75f, 0f, 0.18f) : 0f;
@@ -412,7 +414,8 @@ namespace TrashCleaner3D
             : 1.0f;
 
         // ===== 수거통 (초반 35칸 → 11단계 최대 1,500칸!) =====
-        private static readonly int[] BinCaps = { 35, 50, 70, 95, 130, 180, 250, 340, 480, 680, 980, 1500 };
+        // [v3.6] 초기 수거통 용량 35 → 15! (초반 트럭 왕복과 용량 강화 체감 강화)
+        private static readonly int[] BinCaps = { 15, 24, 36, 52, 75, 110, 165, 240, 360, 540, 820, 1300 };
         public int CollectingCount { get; private set; } = 0;
         public int CollectingPendingValue { get; private set; } = 0;
         public int BinCapacity => Mathf.RoundToInt(BinCaps[Mathf.Clamp(TotalBinLv, 0, BinCaps.Length - 1)] * (HasVacuum ? 2 : 1) * (1f + V18Sum(V18Effect.BinCap)));
@@ -430,7 +433,7 @@ namespace TrashCleaner3D
                 if (HasBroom) baseDur *= 0.86f;
                 if (HasVacuum) baseDur *= 0.78f;
                 float workMult = Mathf.Max(0.45f, StenchWorkSpeedMult);
-                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus + OverheatSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed)) * MansionSuctionMult;
+                float totalSpd = workMult * (1f + FeverSpeedBonus + TrustBuffSpeedBonus + OverheatSpeedBonus + TurboBoostSpeedBonus) * OxygenSuctionMult * (1f + V18Sum(V18Effect.HoldSpeed)) * MansionSuctionMult;
                 return Mathf.Clamp(baseDur * TrashCompression / totalSpd, 0.05f, 1.9f);
             }
         }
@@ -439,8 +442,9 @@ namespace TrashCleaner3D
         {
             get
             {
-                float toolBase = HasVacuum ? 0.90f : HasBroom ? 0.50f : 0.28f;
-                float r = toolBase + TotalRadLv * 0.08f;
+                // [v3.6] 초기 줍기 반경 절반 축소 (0.28f → 0.14f) → 반경 강화 체감 극대화!
+                float toolBase = HasVacuum ? 0.72f : HasBroom ? 0.36f : 0.14f;
+                float r = toolBase + TotalRadLv * 0.065f;
                 return r * (1f + FeverRadiusBonus) * (1f + V18Sum(V18Effect.Radius));
             }
         }

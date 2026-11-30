@@ -121,6 +121,10 @@ namespace TrashCleaner3D
         private Vector3 _activeMagnetPos;
         private float _activeCloneCd;
         private float _activeCloneDur;
+        private float _turboBoostTimer;
+        private float _prevHandRetractTimer;
+        private Vector3 _prevHandRetractStart;
+        private bool _prevHandWasRight;
         private readonly System.Collections.Generic.List<Vector3> _skillFxBuf = new System.Collections.Generic.List<Vector3>(16);
 
         public float ActiveMagnetCooldown => _activeMagnetCd;
@@ -530,15 +534,19 @@ namespace TrashCleaner3D
             if (manager == null || manager.trashSwarm == null || _procSkillCooldown > 0f) return;
             bool triggered = false;
 
-            // A) 자력 흡입: 주변 3.2m 쓰레기를 수거 지점으로 끌어모음
+            // A) [v3.6] 충격파 그립 (끌어모으기 제거 → 주변 2.6m 쓰레기 5개 즉시 증발 수거!)
             if (manager.GrabMagnetChance > 0f && UnityEngine.Random.value < manager.GrabMagnetChance)
             {
-                int moved = manager.trashSwarm.MagnetPullAround(fxPos, 3.2f, 16);
-                if (moved > 0)
+                _skillFxBuf.Clear();
+                int got = manager.trashSwarm.CollectBurstAround(fxPos, 2.6f, 5, destPos, false, _skillFxBuf);
+                if (got > 0)
                 {
                     triggered = true;
+                    Color shCol = new Color(0.56f, 0.86f, 1f, 0.95f);
+                    for (int i = 0; i < _skillFxBuf.Count; i++)
+                        if (_catalysts != null) _catalysts.SpawnQuickBolt(fxPos + Vector3.up * 0.1f, _skillFxBuf[i] + Vector3.up * 0.08f, shCol);
                     if (_grabFx != null) _grabFx.SpawnOpenPulse(fxPos, false, 12);
-                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.32f, "🧲 자력 흡입!", new Color(0.78f, 0.42f, 1f), 0.85f);
+                    manager.SpawnFloatingText(fxPos + Vector3.up * 0.32f, $"⚡ 충격파 +{got}!", shCol, 0.85f);
                 }
             }
 
@@ -662,13 +670,14 @@ namespace TrashCleaner3D
 #endif
         }
 
+        // [v3.6] Alt → '[' 키로 이동!
         private static bool WasAltPressed()
         {
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
-            return kb != null && (kb.leftAltKey.wasPressedThisFrame || kb.rightAltKey.wasPressedThisFrame);
+            return kb != null && kb.leftBracketKey.wasPressedThisFrame;
 #else
-            return Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt);
+            return Input.GetKeyDown(KeyCode.LeftBracket);
 #endif
         }
 
@@ -687,12 +696,12 @@ namespace TrashCleaner3D
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
-                manager.ShowToast("[Alt] 하단 테스트 버튼 클릭 ON");
+                manager.ShowToast("[ [ ] 하단 테스트 버튼 클릭 ON");
             }
             else
             {
                 LockCursorStrict();
-                manager.ShowToast("[Alt] 1인칭 복귀");
+                manager.ShowToast("[ [ ] 1인칭 복귀");
             }
             ClearHighlight();
         }
@@ -1250,50 +1259,37 @@ namespace TrashCleaner3D
                 // [v3.0] 자율 청소 드론 편대는 주무기(그랩팩)를 대체하지 않고, 로청처럼 상시 독립 보조 유닛으로 작동!
                 TickAutonomousDrone(floorPlaneY);
 
-                // [v3.3] 액티브 스킬 2종 ([Q] 자력 오버로드 18초 / [G] 천수관음 폭주 25초) + 패시브 오버히트 갱신!
+                // [v3.6] 액티브 스킬 2종 ([Q] 초전도 EMP 즉시 증발 / [G] 천수관음 폭주) + 패시브 오버히트/가속 터보 갱신!
                 float dt = Time.deltaTime;
                 if (_procSkillCooldown > 0f) _procSkillCooldown = Mathf.Max(0f, _procSkillCooldown - dt);
                 if (_activeMagnetCd > 0f) _activeMagnetCd = Mathf.Max(0f, _activeMagnetCd - dt);
                 if (_activeCloneCd > 0f) _activeCloneCd = Mathf.Max(0f, _activeCloneCd - dt);
+                if (_turboBoostTimer > 0f) _turboBoostTimer = Mathf.Max(0f, _turboBoostTimer - dt);
                 manager.OverheatActive = _handGrabCombo >= 10;
+                manager.TurboBoostActive = _turboBoostTimer > 0f;
 
                 Vector3 skillAimPt = hasAimPoint ? aimPoint : (cameraTransform.position + cameraTransform.forward * 2.4f);
-                if (qDown && manager.HasActiveMagnet && _activeMagnetCd <= 0f)
+                if (qDown && manager.HasActiveMagnet && _activeMagnetCd <= 0f && manager.trashSwarm != null)
                 {
                     _activeMagnetCd = 18f;
-                    _activeMagnetDur = 3.0f;
-                    _activeMagnetTick = 0f;
-                    _activeMagnetPos = skillAimPt;
-                    if (_catalysts != null) _catalysts.SpawnVortexZone(_activeMagnetPos, 3.0f);
-                    if (manager.sfx != null) manager.sfx.PlayUpgrade();
-                    manager.SpawnFloatingText(_activeMagnetPos + Vector3.up * 0.5f, "🧲 [Q] 자력 오버로드!", new Color(0.84f, 0.36f, 1f), 1.25f);
+                    _activeMagnetDur = 0f;
+                    Vector3 dPos = _suckTarget != null ? _suckTarget.position : transform.position;
+                    _skillFxBuf.Clear();
+                    int got = manager.trashSwarm.CollectBurstAround(skillAimPt, 5.0f, 32, dPos, true, _skillFxBuf);
+                    Color empCol = new Color(0.52f, 0.88f, 1f, 0.96f);
+                    for (int i = 0; i < _skillFxBuf.Count && i < 16; i++)
+                        if (_catalysts != null) _catalysts.SpawnQuickBolt(skillAimPt + Vector3.up * 0.14f, _skillFxBuf[i] + Vector3.up * 0.08f, empCol);
+                    if (_grabFx != null) _grabFx.SpawnGrabBurst(skillAimPt, true, 14, true, true);
+                    AddCameraShake(0.028f, 0.22f);
+                    if (manager.sfx != null) manager.sfx.PlayBigBurst();
+                    manager.ShowBigBanner($"⚡ [Q] 초전도 EMP! +{got}개 즉시 증발", empCol, 2.0f);
                 }
                 if (gDown && manager.HasActiveCloneRush && _activeCloneCd <= 0f)
                 {
                     _activeCloneCd = 25f;
                     _activeCloneDur = 5.0f;
                     if (manager.sfx != null) manager.sfx.PlayFanfare();
-                    manager.SpawnFloatingText(skillAimPt + Vector3.up * 0.5f, "★ [G] 천수관음 폭주!", new Color(1f, 0.86f, 0.22f), 1.30f);
-                }
-
-                if (_activeMagnetDur > 0f && manager.trashSwarm != null)
-                {
-                    _activeMagnetDur -= dt;
-                    _activeMagnetTick -= dt;
-                    if (_activeMagnetTick <= 0f)
-                    {
-                        _activeMagnetTick = 0.35f;
-                        manager.trashSwarm.MagnetPullAround(_activeMagnetPos, 4.8f, 24);
-                    }
-                    if (_activeMagnetDur <= 0f)
-                    {
-                        // 종료 피니시: 한 점에 뭉친 쓰레기를 한 방에 낚아챔!
-                        Vector3 dPos = _suckTarget != null ? _suckTarget.position : transform.position;
-                        int burst = manager.trashSwarm.CollectBurstAround(_activeMagnetPos, 2.6f, 25, dPos, true, null);
-                        if (_grabFx != null) _grabFx.SpawnGrabBurst(_activeMagnetPos, true, 12, true, true);
-                        if (manager.sfx != null) manager.sfx.PlayBigBurst();
-                        if (burst > 0) manager.SpawnFloatingText(_activeMagnetPos + Vector3.up * 0.45f, $"🧲 자력 피니시 +{burst}!", new Color(0.92f, 0.52f, 1f), 1.15f);
-                    }
+                    manager.ShowBigBanner("★ [G] 천수관음 폭주! 12손 2배속", new Color(1f, 0.86f, 0.22f), 2.2f);
                 }
                 if (_activeCloneDur > 0f) _activeCloneDur = Mathf.Max(0f, _activeCloneDur - dt);
 
@@ -1365,20 +1361,26 @@ namespace TrashCleaner3D
                         }
                         TryTriggerGrabProcSkills(fxPos, dest.position);
 
-                        // [v2.6] 움켜쥔 순간이 곧 회수 시작! 시계를 0(당기기 시작)으로 되돌려
-                        // 손이 주먹을 유지한 채 쓰레기를 끌고 런처로 돌아온다.
-                        _grabFirstCycle = false;
-                        _grabClock = 0f;
-
-                        // [v3.1] 양손 모드에서도 항상 오른손 ↔ 왼손 1:1 교차 발사! (동시 발사 제거)
+                        // [v3.6] 2단계 가속 그랩팩 전용 메커니즘: 5연속 콤보마다 3초 터보 부스트(+35% 속도 + 주황 스파크)!
+                        // [v3.6] 3단계 전자석 그랩팩 전용 메커니즘: 1회 수거 시 반경 1.4m 주변 2개 뭉텅이 동시 그랩!
                         _handGrabCombo = _handComboTimer > 0f ? (_handGrabCombo + 1) : 1;
                         _handComboTimer = 2.4f;
                         bool leftActive = _leftPivot != null && _fistLeftCopy != null && _fistLeftCopy.activeSelf;
                         bool usedRight = !leftActive || _activeHandRight;
 
+                        if (manager.HasBroom && _handGrabCombo >= 5 && _handGrabCombo % 5 == 0)
+                        {
+                            _turboBoostTimer = 3.0f;
+                            manager.SpawnFloatingText(fxPos + Vector3.up * 0.50f, "🔥 터보 부스트!", new Color(1f, 0.55f, 0.16f), 0.95f);
+                        }
+                        if (manager.HasVacuum && manager.trashSwarm != null)
+                        {
+                            manager.trashSwarm.CollectBurstAround(fxPos, 1.35f, 2, dest.position, false, null);
+                        }
+
                         if (_grabFx != null)
                         {
-                            _grabFx.SpawnGrabBurst(fxPos, usedRight, _handGrabCombo, didCrit, didChain);
+                            _grabFx.SpawnGrabBurst(fxPos, usedRight, _handGrabCombo, didCrit || _turboBoostTimer > 0f, didChain);
                         }
                         if (manager.sfx != null) manager.sfx.PlayGrabSnap(_handGrabCombo);
 
@@ -1391,8 +1393,23 @@ namespace TrashCleaner3D
                             manager.SpawnFloatingText(fxPos + Vector3.up * 0.34f, $"{_handGrabCombo} COMBO!", cCol, 0.85f);
                         }
 
-                        if (manager.HasTwoHand)
+                        // [v3.6] 양손 교차 따닥 버그 근본 수정:
+                        // 직전 손은 독립 회수(_prevHandRetractTimer)로 부드럽게 런처로 돌아가고,
+                        // 새로 교대된 손은 항상 런처에서 Launch(_grabFirstCycle = true)로만 1회 깔끔하게 출발!
+                        if (manager.HasTwoHand && leftActive)
+                        {
+                            _prevHandWasRight = usedRight;
+                            _prevHandRetractStart = usedRight ? rightToolPivot.localPosition : _leftPivot.localPosition;
+                            _prevHandRetractTimer = 0.16f;
                             _activeHandRight = !_activeHandRight;
+                            _grabFirstCycle = true;
+                            _grabClock = 0f;
+                        }
+                        else
+                        {
+                            _grabFirstCycle = false;
+                            _grabClock = 0f;
+                        }
                         _pullBackTimer = 0f;
                         _grabSwingTimer = 0f;
 
@@ -1824,6 +1841,25 @@ namespace TrashCleaner3D
                 targetPos += new Vector3(0f, Mathf.Sin(Time.time * 2.4f) * 0.005f, 0f);
                 if (leftShown)
                     leftPos += new Vector3(0f, Mathf.Sin(Time.time * 2.1f + 1.3f) * 0.006f, 0f);
+            }
+
+            if (_prevHandRetractTimer > 0f)
+            {
+                _prevHandRetractTimer = Mathf.Max(0f, _prevHandRetractTimer - Time.deltaTime);
+                float ru = 1f - (_prevHandRetractTimer / 0.16f);
+                float rease = ru * ru * (3f - 2f * ru);
+                if (_prevHandWasRight && !directRightGrab)
+                {
+                    targetPos = Vector3.Lerp(_prevHandRetractStart, _rightBasePos, rease);
+                    targetRot = _rightBaseRot;
+                    directRightGrab = true;
+                }
+                else if (!_prevHandWasRight && leftShown && !directLeftGrab)
+                {
+                    leftPos = Vector3.Lerp(_prevHandRetractStart, leftHome, rease);
+                    leftRot = _rightBaseRot;
+                    directLeftGrab = true;
+                }
             }
 
             if (directRightGrab)
